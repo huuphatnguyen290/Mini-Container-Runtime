@@ -145,9 +145,11 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         assert live["uptime_seconds"] >= 0, live
         assert live["network"]["eth0"]["rx_packets"] > 0, live
         assert "anon" in live["memory_stat"], live
-        run("stop", "--time", "2", "bridge-server")
         bridge = json.loads((Path(os.environ["NANO_STATE_DIR"]) / "bridge.json").read_text())
-        assert not (Path("/sys/class/net") / ("nb" + bridge["id"][:12])).exists()
+        bridge_name = "nb" + bridge["id"][:12]
+        subprocess.run(["ip", "link", "set", "dev", bridge_name, "alias", ""], check=True, timeout=5)
+        run("stop", "--time", "2", "bridge-server")
+        assert not (Path("/sys/class/net") / bridge_name).exists()
 
         run("run", "--name", "limits", "--cpus", "0.5", "--memory", "32MiB",
             "--pids-limit", "6", "test", "/probe", "pids")

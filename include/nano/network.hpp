@@ -19,6 +19,8 @@ class BridgeNetwork {
     std::string host_peer_;
     std::string namespace_peer_;
     std::string peer_alias_;
+    std::string bridge_group_;
+    std::string peer_group_;
 };
 
 }  // namespace nano

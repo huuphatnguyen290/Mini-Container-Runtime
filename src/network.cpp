@@ -16,15 +16,31 @@ using nlohmann::json;
 
 fs::path device_path(std::string_view device) { return fs::path("/sys/class/net") / device; }
 
-bool owns_device(const std::string& name, const std::string& alias) {
+std::string device_group(std::string_view identity) {
+    const auto suffix = identity.substr(identity.size() - 8);
+    unsigned bits = 0;
+    const auto [end, error] =
+        std::from_chars(suffix.data(), suffix.data() + suffix.size(), bits, 16);
+    if (error != std::errc{} || end != suffix.data() + suffix.size()) {
+        throw std::invalid_argument("invalid network identity");
+    }
+    return std::to_string(0x40000000U | (bits & 0x3fffffffU));
+}
+
+bool owns_device(const std::string& name, const std::string& alias, const std::string& group) {
     const auto path = device_path(name);
     if (!fs::exists(path)) {
         return false;
     }
-    if (const auto recorded = read_text(path / "ifalias"); recorded != alias + '\n') {
-        throw std::runtime_error("interface exists without NanoRuntime ownership: " + name);
+    const auto recorded = read_text(path / "ifalias");
+    if (recorded == alias + '\n') {
+        return true;
     }
-    return true;
+    if ((recorded.empty() || recorded == "\n") &&
+        read_text(path / "netdev_group") == group + '\n') {
+        return true;
+    }
+    throw std::runtime_error("interface exists without NanoRuntime ownership: " + name);
 }
 
 int ip_command(std::initializer_list<std::string> arguments) {
@@ -104,27 +120,32 @@ BridgeNetwork::BridgeNetwork(const StateStore& store, std::string_view container
     host_peer_ = "nv" + std::string(container_id.substr(0, 12));
     namespace_peer_ = "np" + std::string(container_id.substr(0, 12));
     peer_alias_ = "nano-runtime:" + std::string(container_id);
+    bridge_group_ = device_group(id);
+    peer_group_ = device_group(container_id);
 }
 
 void BridgeNetwork::connect(pid_t namespace_pid) const {
     if (namespace_pid <= 0) {
         throw std::invalid_argument("invalid PID for veth attachment");
     }
-    if (!owns_device(name_, alias_)) {
-        ip({"link", "add", "name", name_, "alias", alias_, "type", "bridge"});
+    if (!owns_device(name_, alias_, bridge_group_)) {
+        // Linux applies IFLA_GROUP during creation. The alias is added after registration.
+        ip({"link", "add", "name", name_, "group", bridge_group_, "type", "bridge"});
     }
     if (!fs::exists(device_path(name_) / "bridge")) {
         throw std::runtime_error("managed bridge path has an unexpected interface type");
     }
+    ip({"link", "set", "dev", name_, "alias", alias_});
     ip({"link", "set", "dev", name_, "up"});
-    ip({"link", "add", "name", host_peer_, "alias", peer_alias_, "type", "veth", "peer", "name",
+    ip({"link", "add", "name", host_peer_, "group", peer_group_, "type", "veth", "peer", "name",
         namespace_peer_});
     try {
+        ip({"link", "set", "dev", host_peer_, "alias", peer_alias_});
         ip({"link", "set", "dev", host_peer_, "master", name_});
         ip({"link", "set", "dev", host_peer_, "up"});
         ip({"link", "set", "dev", namespace_peer_, "netns", std::to_string(namespace_pid)});
     } catch (...) {
-        if (owns_device(host_peer_, peer_alias_)) {
+        if (owns_device(host_peer_, peer_alias_, peer_group_)) {
             ip_command({"link", "delete", "dev", host_peer_});
         }
         throw;
@@ -143,10 +164,10 @@ void configure_bridge_peer(std::string_view container_id, std::string_view addre
 }
 
 void BridgeNetwork::cleanup() const {
-    if (owns_device(host_peer_, peer_alias_)) {
+    if (owns_device(host_peer_, peer_alias_, peer_group_)) {
         ip({"link", "delete", "dev", host_peer_});
     }
-    if (owns_device(name_, alias_)) {
+    if (owns_device(name_, alias_, bridge_group_)) {
         const auto ports = device_path(name_) / "brif";
         if (fs::is_directory(ports) && fs::is_empty(ports)) {
             ip({"link", "delete", "dev", name_});

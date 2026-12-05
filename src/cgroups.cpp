@@ -209,7 +209,7 @@ bool Cgroup::kill() const {
         write("cgroup.kill", "1");
         return true;
     } catch (const std::system_error& error) {
-        if (error.code().value() == ENOENT) {
+        if (error.code().value() == ENOENT || error.code().value() == ENODEV) {
             return false;
         }
         throw;
