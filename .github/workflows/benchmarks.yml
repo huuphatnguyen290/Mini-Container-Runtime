@@ -2,7 +2,7 @@ name: NanoRuntime benchmarks
 
 on:
   push:
-    branches: [feature/performance-verification, feature/startup-profiling]
+    branches: [feature/performance-verification, feature/startup-profiling, feature/startup-recovery-safety]
   workflow_dispatch:
 
 permissions:

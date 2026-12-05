@@ -2,6 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import subprocess
@@ -113,13 +114,18 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
         )
         try:
+            assert select.select([execution.stdout], [], [], 10)[0], "exec workload did not start"
             assert execution.stdout.readline().strip() == "exec-running"
             os.killpg(execution.pid, signal.SIGSTOP)
             run("kill", "two")
             assert wait_stopped("two")["exit_code"] == 137
             assert not Path(inspect("two")["cgroup_path"]).exists()
         finally:
-            os.killpg(execution.pid, signal.SIGCONT)
+            if execution.poll() is None:
+                try:
+                    os.killpg(execution.pid, signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
             try:
                 execution.communicate(timeout=5)
             except subprocess.TimeoutExpired:
