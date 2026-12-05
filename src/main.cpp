@@ -30,7 +30,9 @@ int main(int argc, char** argv) {
                      "      -d, --name, --hostname, --env, --workdir, --read-only\n"
                      "      --memory, --memory-high, --swap, --cpus, --cpu-weight, --pids-limit\n"
                      "  ps [-a] [--json]\n"
-                     "  inspect | start [-a] | stop [--time SECONDS] | kill | rm | stats CONTAINER\n"
+                     "  inspect | start [-a] | stop [--time SECONDS] | kill | rm CONTAINER\n"
+                     "  logs [-f] [--tail LINES] CONTAINER\n"
+                     "  stats [--no-stream] [--json] [CONTAINER]\n"
                      "  system df [--json] | prune --force\n";
         return 0;
     }
@@ -59,7 +61,8 @@ int main(int argc, char** argv) {
         }
     }
     if (command == "run" || command == "ps" || command == "start" || command == "inspect" ||
-        command == "stop" || command == "kill" || command == "rm" || command == "stats") {
+        command == "stop" || command == "kill" || command == "rm" || command == "stats" ||
+        command == "logs") {
         try {
             return nano::container_command({argv + 1, static_cast<std::size_t>(argc - 1)});
         } catch (const std::invalid_argument& error) {

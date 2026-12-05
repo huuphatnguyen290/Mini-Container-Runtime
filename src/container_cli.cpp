@@ -1,6 +1,7 @@
 #include "nano/container_cli.hpp"
 
 #include "nano/containers.hpp"
+#include "nano/observability.hpp"
 
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -116,6 +117,9 @@ int container_command(std::span<char*> arguments) {
         return runtime.run(options);
     }
     Containers runtime(StateStore::configured());
+    if (command == "logs" || command == "stats") {
+        return observation_command(runtime, command, arguments);
+    }
     if (command == "ps") {
         return print_containers(runtime, arguments);
     }
@@ -141,8 +145,6 @@ int container_command(std::span<char*> arguments) {
         runtime.stop(name, 10, command == "kill");
     } else if (command == "rm") {
         runtime.remove(name);
-    } else if (command == "stats") {
-        std::cout << runtime.stats(name).dump(2) << '\n';
     }
     return 0;
 }

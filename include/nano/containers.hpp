@@ -28,6 +28,7 @@ class Containers {
     void stop(std::string_view identifier, unsigned seconds, bool force);
     void remove(std::string_view identifier);
     nlohmann::json stats(std::string_view identifier);
+    void logs(std::string_view identifier, std::optional<unsigned> tail, bool follow);
 
   private:
     StateStore store_;

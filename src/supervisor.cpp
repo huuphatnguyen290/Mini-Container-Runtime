@@ -29,14 +29,26 @@ class RotatingLog {
     }
 
     void append(std::string_view bytes) {
+        std::string stamped;
+        const auto stamp = clock_stamp();
+        while (!bytes.empty()) {
+            if (new_line_) {
+                stamped += stamp + " ";
+            }
+            const auto newline = bytes.find('\n');
+            const auto length = newline == bytes.npos ? bytes.size() : newline + 1;
+            stamped += bytes.substr(0, length);
+            bytes.remove_prefix(length);
+            new_line_ = newline != std::string_view::npos;
+        }
         constexpr std::uint64_t maximum = 1024 * 1024;
-        if (size_ + bytes.size() > maximum) {
+        if (size_ + stamped.size() > maximum) {
             file_.reset();
             fs::rename(path_, path_.string() + ".1");
             open();
         }
-        write_all(file_.get(), bytes);
-        size_ += bytes.size();
+        write_all(file_.get(), stamped);
+        size_ += stamped.size();
     }
 
   private:
@@ -52,6 +64,7 @@ class RotatingLog {
     fs::path path_;
     Fd file_;
     std::uint64_t size_ = 0;
+    bool new_line_ = true;
 };
 
 }  // namespace
