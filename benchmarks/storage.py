@@ -9,8 +9,8 @@ import tarfile
 PATTERNS = {
     "read_only": ":",
     "small_configuration_change": "printf updated > /fixture/config",
-    "moderate_application_writes": "/bin/busybox dd if=/fixture/base of=/fixture/data bs=1M count=2 2>/dev/null",
-    "large_existing_file_change": "/bin/busybox dd if=/fixture/base of=/fixture/large bs=1M count=2 seek=1 conv=notrunc 2>/dev/null",
+    "moderate_application_writes": "/bin/busybox dd if=/fixture/base of=/fixture/data bs=1M count=2",
+    "large_existing_file_change": "/bin/busybox dd if=/fixture/base of=/fixture/large bs=1M count=2 seek=1 conv=notrunc",
     "new_file": "printf created > /fixture/new",
     "file_deletion": "/bin/busybox rm /fixture/config",
 }
@@ -72,8 +72,11 @@ def run(runtime, containers):
                 root = baseline / f"copy-{index}"
                 subprocess.run(["cp", "-a", "--reflink=never", "--sparse=never", str(base), str(root)],
                                check=True, timeout=30)
-                reference = subprocess.run(["chroot", str(root), "/bin/busybox", "sh", "-ec", script],
-                                           check=True, capture_output=True, text=True, timeout=30).stdout
+                comparison = subprocess.run(["chroot", str(root), "/bin/busybox", "sh", "-ec", script],
+                                            capture_output=True, text=True, timeout=30)
+                if comparison.returncode:
+                    raise RuntimeError(f"baseline {name}/{index}: {comparison.stderr.strip()}")
+                reference = comparison.stdout
                 container = f"overlay-{index}"
                 names.append(container)
                 extra = ["--read-only"] if name == "read_only" else []
