@@ -41,6 +41,7 @@ std::string random_id();
 bool valid_name(std::string_view name);
 void require_name(std::string_view name);
 std::string clock_stamp();
+std::uint64_t boot_time_ns();
 std::string environment(const char* key, std::string fallback = {});
 
 }  // namespace nano

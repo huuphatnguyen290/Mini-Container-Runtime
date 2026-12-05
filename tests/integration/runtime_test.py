@@ -104,6 +104,10 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         run("run", "--network", "bridge", "--name", "bridge-client", "test",
             "/probe", "connect", server["ipv4"].split("/")[0])
         assert inspect("bridge-client")["ipv4"] != server["ipv4"]
+        live = json.loads(run("stats", "--json", "bridge-server"))
+        assert live["uptime_seconds"] >= 0, live
+        assert live["network"]["eth0"]["rx_packets"] > 0, live
+        assert "anon" in live["memory_stat"], live
         run("stop", "--time", "2", "bridge-server")
         bridge = json.loads((Path(os.environ["NANO_STATE_DIR"]) / "bridge.json").read_text())
         assert not (Path("/sys/class/net") / ("nb" + bridge["id"][:12])).exists()

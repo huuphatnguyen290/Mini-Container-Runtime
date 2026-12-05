@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 
@@ -86,6 +87,53 @@ void notify_parent(Fd& channel, const std::string& result) noexcept {
         }
         channel.reset();
     }
+}
+
+json network_stats(const ProcessIdentity& identity) {
+    const auto live = identity.open_live();
+    json interfaces = json::object();
+    if (!live) {
+        return interfaces;
+    }
+    const auto path = fs::path("/proc") / std::to_string(identity.pid) / "net" / "dev";
+    std::string data;
+    try {
+        data = read_text(path);
+    } catch (const std::system_error& error) {
+        if (error.code().value() == ENOENT || error.code().value() == ESRCH) {
+            return interfaces;
+        }
+        throw;
+    }
+    pollfd present{live.get(), POLLIN, 0};
+    if (::poll(&present, 1, 0) != 0) {
+        return interfaces;
+    }
+    std::istringstream lines(data);
+    for (std::string line; std::getline(lines, line);) {
+        const auto separator = line.find(':');
+        if (separator == std::string::npos) {
+            continue;
+        }
+        std::string interface;
+        std::istringstream(line.substr(0, separator)) >> interface;
+        std::array<std::uint64_t, 16> fields{};
+        std::istringstream values(line.substr(separator + 1));
+        bool complete = true;
+        for (auto& field : fields) {
+            if (!(values >> field)) {
+                complete = false;
+                break;
+            }
+        }
+        if (complete) {
+            interfaces[interface] = {{"rx_bytes", fields[0]},
+                                     {"rx_packets", fields[1]},
+                                     {"tx_bytes", fields[8]},
+                                     {"tx_packets", fields[9]}};
+        }
+    }
+    return interfaces;
 }
 
 std::string namespace_label(pid_t pid, const char* type) {
@@ -316,6 +364,8 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
                                      "metrics_error", "cleanup_error", "namespaces"}) {
             metadata.erase(previous);
         }
+        metadata.erase("started_boottime_ns");
+        metadata.erase("exited_boottime_ns");
         store_.save(metadata);
 
         group.create(limits);
@@ -368,6 +418,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         child.await_exec();
         metadata["status"] = "running";
         metadata["started_at"] = clock_stamp();
+        metadata["started_boottime_ns"] = boot_time_ns();
         store_.save(metadata);
         lock.close_in_child();
         locked = false;
@@ -406,6 +457,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         }
         metadata["status"] = metadata.contains("error") ? "failed" : "stopped";
         metadata["exited_at"] = clock_stamp();
+        metadata["exited_boottime_ns"] = boot_time_ns();
         metadata["exit_code"] = exit;
         metadata["cgroup_owned"] = owns_group;
         metadata["supervisor"] = nullptr;
@@ -606,7 +658,17 @@ json Containers::stats(std::string_view identifier) {
     refresh(metadata);
     if (active(metadata) && metadata.at("cgroup_owned").get<bool>()) {
         try {
-            return cgroup_for(metadata).stats();
+            auto metrics = cgroup_for(metadata).stats();
+            const auto expected = get_identity(metadata.at("init"));
+            metrics["network"] = network_stats(expected);
+            if (metadata.contains("started_boottime_ns")) {
+                const auto started = metadata.at("started_boottime_ns").get<std::uint64_t>();
+                const auto now = boot_time_ns();
+                if (now >= started) {
+                    metrics["uptime_seconds"] = static_cast<double>(now - started) / 1e9;
+                }
+            }
+            return metrics;
         } catch (const std::system_error& error) {
             if (error.code().value() != ENOENT) {
                 throw;
@@ -614,7 +676,15 @@ json Containers::stats(std::string_view identifier) {
         }
     }
     if (metadata.contains("final_stats")) {
-        return metadata.at("final_stats");
+        auto metrics = metadata.at("final_stats");
+        if (metadata.contains("started_boottime_ns") && metadata.contains("exited_boottime_ns")) {
+            const auto started = metadata.at("started_boottime_ns").get<std::uint64_t>();
+            const auto stopped = metadata.at("exited_boottime_ns").get<std::uint64_t>();
+            if (stopped >= started) {
+                metrics["uptime_seconds"] = static_cast<double>(stopped - started) / 1e9;
+            }
+        }
+        return metrics;
     }
     throw std::runtime_error("no cgroup statistics are available for this container");
 }

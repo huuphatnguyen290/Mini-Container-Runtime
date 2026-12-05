@@ -130,6 +130,15 @@ std::string clock_stamp() {
     return result.data();
 }
 
+std::uint64_t boot_time_ns() {
+    timespec time{};
+    if (::clock_gettime(CLOCK_BOOTTIME, &time) != 0) {
+        system_error("read boot clock");
+    }
+    return static_cast<std::uint64_t>(time.tv_sec) * 1000000000ULL +
+           static_cast<std::uint64_t>(time.tv_nsec);
+}
+
 std::string environment(const char* key, std::string fallback) {
     const char* value = std::getenv(key);
     return value && *value ? value : std::move(fallback);

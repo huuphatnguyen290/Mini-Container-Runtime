@@ -190,6 +190,8 @@ nlohmann::json Cgroup::stats() const {
         {"memory_current", parse_unsigned(read_value(path_ / "memory.current"))},
         {"swap_max", parse_unsigned(read_value(path_ / "memory.swap.max"))},
         {"memory_events", read_counters(path_ / "memory.events")},
+        {"memory_stat", read_counters(path_ / "memory.stat")},
+        {"memory_high", read_value(path_ / "memory.high")},
         {"pids_current", parse_unsigned(read_value(path_ / "pids.current"))},
         {"pids_max", parse_unsigned(read_value(path_ / "pids.max"))},
         {"pids_events", read_counters(path_ / "pids.events")},
