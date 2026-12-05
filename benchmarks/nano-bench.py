@@ -9,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 
+import resources
 import startup
 
 
@@ -74,13 +75,14 @@ def host_information(binary):
 
 def main():
     parser = argparse.ArgumentParser(description="Run NanoRuntime benchmarks in a dedicated Linux VM")
-    parser.add_argument("benchmark", choices=["startup"])
+    parser.add_argument("benchmark", choices=["startup", "memory", "cpu"])
     parser.add_argument("--nano", required=True, type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--workload", required=True, type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--runs", type=int, default=100)
+    parser.add_argument("--runs", type=int)
     args = parser.parse_args()
-    if not 1 <= args.runs <= 1000:
+    runs = args.runs if args.runs is not None else (50 if args.benchmark == "memory" else 100)
+    if not 1 <= runs <= 1000:
         parser.error("--runs must be between 1 and 1000")
     if not os.environ.get("NANO_CGROUP_PARENT"):
         parser.error("a delegated NANO_CGROUP_PARENT is required")
@@ -88,12 +90,22 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nano-bench-", dir="/var/tmp") as work:
         runtime = Harness(args.nano, args.workload, work)
         runtime.fixture()
-        result = startup.run(runtime, args.runs)
+        if args.benchmark == "startup":
+            result = startup.run(runtime, runs)
+            concise = {k: v for k, v in result["full"].items() if k != "samples_ms"}
+        elif args.benchmark == "memory":
+            result = resources.memory(runtime, runs)
+            concise = {k: v for k, v in result.items() if k != "trials"}
+        else:
+            concise = result = resources.cpu(runtime)
         report = {"benchmark": args.benchmark, "host": host_information(args.nano), "results": result}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n")
-        print(json.dumps({k: v for k, v in result["full"].items() if k != "samples_ms"}, indent=2))
+        print(json.dumps(concise, indent=2))
+        if args.benchmark == "memory" and result["verified"] != len(result["trials"]):
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
