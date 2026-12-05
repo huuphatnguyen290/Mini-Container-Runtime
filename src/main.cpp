@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
                      "  doctor [--json]\n"
                      "  images [--json]\n"
                      "  image import ARCHIVE [LAYER ...] [--name NAME]\n"
-                     "  image inspect NAME | tag SOURCE NAME | rm NAME\n"
+                     "  image inspect NAME | verify NAME | tag SOURCE NAME | rm NAME\n"
                      "  run [OPTIONS] IMAGE [COMMAND [ARG ...]]\n"
                      "      -d, -it, --name, --hostname, --env, --workdir, --read-only\n"
                      "      --network none|bridge\n"

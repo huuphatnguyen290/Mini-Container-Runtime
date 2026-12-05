@@ -48,6 +48,12 @@ with tempfile.TemporaryDirectory(prefix="nano-images-") as temporary:
     assert list((state / "layers").iterdir()) == [layer]
     assert len(json.loads(run("images", "--json"))) == 3
     assert json.loads(run("system", "df", "--json"))["layer_bytes"] > 0
+    run("image", "verify", "base")
+    (layer / "etc" / "example").write_bytes(b"tampered")
+    run("image", "verify", "base", success=False)
+    run("image", "import", str(base), "--name", "corrupt-copy", success=False)
+    (layer / "etc" / "example").write_bytes(b"hello")
+    run("image", "verify", "stable")
 
     unsafe = directory / "bad.tar"
     for entries in [

@@ -8,7 +8,9 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -221,6 +223,99 @@ void extract(int input, const fs::path& root) {
     }
 }
 
+void hash_bytes(EVP_MD_CTX* digest, std::string_view bytes) {
+    if (EVP_DigestUpdate(digest, bytes.data(), bytes.size()) != 1) {
+        throw std::runtime_error("update layer tree digest");
+    }
+}
+
+void hash_field(EVP_MD_CTX* digest, std::string_view field) {
+    hash_bytes(digest, std::to_string(field.size()) + ":");
+    hash_bytes(digest, field);
+}
+
+std::string tree_digest(const fs::path& root) {
+    if (fs::symlink_status(root).type() != fs::file_type::directory) {
+        throw std::runtime_error("image layer must be a real directory: " + root.string());
+    }
+    const std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> digest(EVP_MD_CTX_new(),
+                                                                         EVP_MD_CTX_free);
+    if (!digest || EVP_DigestInit_ex(digest.get(), EVP_sha256(), nullptr) != 1) {
+        throw std::runtime_error("initialize layer tree digest");
+    }
+    std::vector<fs::path> entries;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        entries.push_back(entry.path().lexically_relative(root));
+    }
+    std::ranges::sort(entries);
+    for (const auto& relative : entries) {
+        const auto file = root / relative;
+        const auto status = fs::symlink_status(file);
+        hash_field(digest.get(), relative.string());
+        hash_field(digest.get(),
+                   std::to_string(static_cast<unsigned>(status.permissions()) & 0777U));
+        if (fs::is_directory(status)) {
+            hash_field(digest.get(), "directory");
+        } else if (fs::is_symlink(status)) {
+            hash_field(digest.get(), "symlink");
+            hash_field(digest.get(), fs::read_symlink(file).string());
+        } else if (fs::is_regular_file(status)) {
+            hash_field(digest.get(), "file");
+            auto input = open_fd(file, O_RDONLY | O_NOFOLLOW);
+            const auto expected = fs::file_size(file);
+            hash_field(digest.get(), std::to_string(expected));
+            std::array<char, 65536> buffer{};
+            std::uintmax_t read = 0;
+            while (true) {
+                const auto size = retry_read(input.get(), buffer.data(), buffer.size());
+                if (size < 0) {
+                    system_error("read layer file " + file.string());
+                }
+                if (size == 0) {
+                    break;
+                }
+                read += static_cast<std::size_t>(size);
+                hash_bytes(digest.get(), {buffer.data(), static_cast<std::size_t>(size)});
+            }
+            if (read != expected) {
+                throw std::runtime_error("image layer file changed during verification");
+            }
+        } else {
+            throw std::runtime_error("unexpected file type in stored layer");
+        }
+    }
+    std::array<unsigned char, EVP_MAX_MD_SIZE> result{};
+    unsigned int size = 0;
+    if (EVP_DigestFinal_ex(digest.get(), result.data(), &size) != 1) {
+        throw std::runtime_error("finish layer tree digest");
+    }
+    return hex(result.data(), size);
+}
+
+std::map<std::string, std::string> known_tree_digests(const StateStore& store) {
+    std::map<std::string, std::string> results;
+    const auto add = [&results](const nlohmann::json& manifest) {
+        for (const auto& layer : manifest.at("layers")) {
+            if (!layer.contains("tree_sha256")) {
+                continue;
+            }
+            const auto expected = layer.at("tree_sha256").get<std::string>();
+            auto [stored, inserted] =
+                results.emplace(layer.at("digest").get<std::string>(), expected);
+            if (!inserted && stored->second != expected) {
+                throw std::runtime_error("inconsistent layer tree digests in stored metadata");
+            }
+        }
+    };
+    for (const auto& image : store.images()) {
+        add(image);
+    }
+    for (const auto& container : store.containers()) {
+        add(container);
+    }
+    return results;
+}
+
 std::set<std::string> used_layers(const StateStore& store) {
     std::set<std::string> result;
     const auto retain = [&result](const nlohmann::json& metadata) {
@@ -250,6 +345,7 @@ nlohmann::json import_image(const StateStore& store, std::string name,
     }
     Stage stage(store.root() / "staging");
     nlohmann::json layers = nlohmann::json::array();
+    const auto known = known_tree_digests(store);
     std::set<std::string> digests;
     std::string sequence;
     for (const auto& archive : archives) {
@@ -259,13 +355,30 @@ nlohmann::json import_image(const StateStore& store, std::string name,
             throw std::runtime_error("duplicate layer in image");
         }
         const auto layer = store.layer(digest);
-        if (!fs::exists(layer)) {
+        const bool existing = fs::exists(layer);
+        std::string verified;
+        if (const auto previously = known.find(digest); existing && previously != known.end()) {
+            verified = tree_digest(layer);
+            if (verified != previously->second) {
+                throw std::runtime_error("stored image layer failed integrity verification: " +
+                                         digest);
+            }
+        } else {
             const auto tree = stage.path / "rootfs";
             fs::create_directory(tree);
             extract(file.get(), tree);
-            fs::rename(tree, layer);
+            verified = tree_digest(tree);
+            if (existing) {
+                if (tree_digest(layer) != verified) {
+                    throw std::runtime_error("stored layer differs from the imported archive: " +
+                                             digest);
+                }
+                fs::remove_all(tree);
+            } else {
+                fs::rename(tree, layer);
+            }
         }
-        layers.push_back({{"digest", digest}, {"archive_bytes", size}});
+        layers.push_back({{"digest", digest}, {"tree_sha256", verified}, {"archive_bytes", size}});
         sequence += digest;
     }
     ::utsname host{};
@@ -286,6 +399,20 @@ nlohmann::json import_image(const StateStore& store, std::string name,
                             {"config", {{"cwd", "/"}, {"entrypoint", {"/bin/sh"}}}}};
     atomic_json(manifest_path, manifest);
     return manifest;
+}
+
+void verify_image(const StateStore& store, std::string_view name) {
+    const auto manifest = load_json(store.image(name));
+    for (const auto& layer : manifest.at("layers")) {
+        const auto digest = layer.at("digest").get<std::string>();
+        if (!layer.contains("tree_sha256")) {
+            throw std::runtime_error(
+                "image predates layer verification; import its archive under a new name");
+        }
+        if (tree_digest(store.layer(digest)) != layer.at("tree_sha256").get<std::string>()) {
+            throw std::runtime_error("stored image layer failed integrity verification: " + digest);
+        }
+    }
 }
 
 void tag_image(const StateStore& store, std::string_view from, std::string_view to) {

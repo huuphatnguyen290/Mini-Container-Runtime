@@ -57,7 +57,7 @@ The state directory must be owned by the runtime user with mode `0700`. Use a de
 
 ## Images, storage, and networking
 
-Import one archive or supply archives in base-to-top order with `nano image import base.tar application.tar --name app`. Images are local tar or gzip-compressed tar archives. The store shares layers with identical SHA-256 archive digests. `nano images`, `nano image inspect`, `nano image tag`, and `nano image rm` manage image names. Each container keeps a reference to its layers and retains a private writable OverlayFS upper directory across restarts.
+Import one archive or supply archives in base-to-top order with `nano image import base.tar application.tar --name app`. Images are local tar or gzip-compressed tar archives. The store shares layers with identical SHA-256 archive digests. Use `nano image verify NAME` to check stored paths, permissions, and contents against the import manifest. `nano images`, `nano image inspect`, `nano image tag`, and `nano image rm` manage image names. Each container keeps a reference to its layers and retains a private writable OverlayFS upper directory across restarts.
 
 Use `nano ps -a` to see completed containers and `nano start --attach NAME` to restart in the foreground. `nano system df` reports allocated filesystem blocks. `nano system check` reports missing layers, stale metadata, and untracked cgroups. `nano system prune --force` reclaims unreferenced layers and abandoned staging directories.
 

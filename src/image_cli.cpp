@@ -108,6 +108,11 @@ int image_command(std::span<char*> arguments) {
         std::cout << load_json(store.image(arguments.front())).dump(2) << '\n';
         return 0;
     }
+    if (subcommand == "verify" && arguments.size() == 1) {
+        verify_image(store, arguments.front());
+        std::cout << "Verified " << arguments.front() << '\n';
+        return 0;
+    }
     if (subcommand == "tag" && arguments.size() == 2) {
         tag_image(store, arguments[0], arguments[1]);
         return 0;
@@ -118,7 +123,7 @@ int image_command(std::span<char*> arguments) {
         }
         return 0;
     }
-    throw std::invalid_argument("usage: nano image import|inspect|tag|rm; see nano --help");
+    throw std::invalid_argument("usage: nano image import|inspect|verify|tag|rm; see nano --help");
 }
 
 }  // namespace nano
