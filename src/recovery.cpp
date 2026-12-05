@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 
+#include "nano/cgroups.hpp"
 #include "nano/process.hpp"
 
 namespace nano {
@@ -80,7 +81,8 @@ json check_storage(const StateStore& store) {
             }
             if (data.value("cgroup_owned", false)) {
                 const auto group =
-                    fs::path(data.at("cgroup_parent").get<std::string>()) / ("nano-" + id);
+                    Cgroup(data.at("cgroup_parent").get<std::string>(), data.value("cgroup_id", id))
+                        .path();
                 cgroups.insert(group.string());
                 if ((status == "failed" || status == "stopped") && fs::exists(group)) {
                     issues.push_back(

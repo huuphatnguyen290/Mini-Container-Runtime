@@ -49,7 +49,7 @@ bool active(const json& metadata) {
 
 Cgroup cgroup_for(const json& metadata) {
     return Cgroup(metadata.at("cgroup_parent").get<std::string>(),
-                  metadata.at("id").get<std::string>());
+                  metadata.value("cgroup_id", metadata.at("id").get<std::string>()));
 }
 
 std::pair<Fd, Fd> output_pipe() {
@@ -332,7 +332,7 @@ int Containers::launch(json metadata, bool detached, DirectoryLock lock) {
 int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& notify) {
     const auto id = metadata.at("id").get<std::string>();
     const auto directory = store_.container(id);
-    const auto group = cgroup_for(metadata);
+    auto group = cgroup_for(metadata);
     const auto limits = metadata.at("limits").get<Limits>();
     const auto command = metadata.at("command").get<std::vector<std::string>>();
     const auto env = metadata.at("environment").get<std::vector<std::string>>();
@@ -356,6 +356,14 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
             owns_group = false;
             metadata["cgroup_owned"] = false;
         }
+        const auto allocation = random_id();
+        group = Cgroup(group.path().parent_path(), allocation);
+        if (fs::exists(group.path())) {
+            throw std::runtime_error("generated cgroup already exists");
+        }
+        metadata["cgroup_id"] = allocation;
+        metadata["cgroup_path"] = group.path().string();
+        metadata["cgroup_owned"] = true;
         metadata["supervisor"] = process_value(ProcessIdentity::capture(::getpid()));
         metadata["init"] = nullptr;
         metadata["exit_code"] = nullptr;
@@ -368,10 +376,9 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         metadata.erase("exited_boottime_ns");
         store_.save(metadata);
 
+        // The generation-specific path is durable before any kernel resource is created.
         group.create(limits);
         owns_group = true;
-        metadata["cgroup_owned"] = true;
-        store_.save(metadata);
 
         if (metadata.at("network") == "bridge") {
             bridge.emplace(store_, id);
