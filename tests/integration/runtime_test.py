@@ -1,0 +1,108 @@
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+
+def run(*args, code=0):
+    result = subprocess.run([sys.argv[1], *args], capture_output=True, text=True, timeout=30)
+    assert result.returncode == code, result
+    return result.stdout
+
+
+def inspect(container):
+    return json.loads(run("inspect", container))
+
+
+def wait_log(container, expected):
+    for _ in range(100):
+        if expected in run("logs", container):
+            return
+        time.sleep(0.05)
+    raise AssertionError((container, inspect(container), run("logs", container)))
+
+
+def wait_stopped(container):
+    for _ in range(100):
+        result = inspect(container)
+        if result["status"] == "stopped":
+            return result
+        assert result["status"] != "failed", result
+        time.sleep(0.05)
+    raise AssertionError((container, inspect(container)))
+
+
+def add_bytes(archive, name, text):
+    entry = tarfile.TarInfo(name)
+    entry.mode = 0o644
+    entry.size = len(text)
+    archive.addfile(entry, io.BytesIO(text))
+
+
+with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as temporary:
+    temp = Path(temporary)
+    os.environ["NANO_STATE_DIR"] = str(temp / "state")
+    doctor = subprocess.run([sys.argv[1], "doctor"], check=False)
+    if doctor.returncode != 0:
+        sys.exit(77)
+
+    base = temp / "base.tar"
+    top = temp / "top.tar"
+    with tarfile.open(base, "w") as archive:
+        archive.add(sys.argv[2], arcname="probe")
+        archive.add("/usr/bin/busybox", arcname="bin/busybox")
+        add_bytes(archive, "shared", b"base")
+        add_bytes(archive, "delete-me", b"present")
+    with tarfile.open(top, "w") as archive:
+        add_bytes(archive, "shared", b"top")
+
+    run("image", "import", str(base), str(top), "--name", "test")
+    names = ["identity", "copy", "peer", "one", "two", "limits", "bad"]
+    try:
+        identity = run("run", "--name", "identity", "--hostname", "nano-isolated", "test", "/probe", "identity")
+        assert identity.strip() == "2 nano nano-isolated", identity
+        assert socket.gethostname() != "nano-isolated"
+
+        assert run("run", "--name", "copy", "test", "/bin/busybox", "sh", "-c",
+                   "echo changed > /shared; /bin/busybox rm -f /delete-me; /bin/busybox cat /shared").strip() == "changed"
+        assert run("run", "--name", "peer", "test", "/bin/busybox", "sh", "-c",
+                   "/bin/busybox cat /shared; /bin/busybox cat /delete-me") == "toppresent"
+        # The command is unchanged on restart, including the previous upper layer.
+        assert run("start", "--attach", "copy").strip() == "changed"
+
+        for name in ("one", "two"):
+            run("run", "-d", "--name", name, "test", "/probe", "listen")
+            wait_log(name, "listening")
+        first = inspect("one")["namespaces"]
+        second = inspect("two")["namespaces"]
+        assert all(first[key] != second[key] for key in ("pid", "mnt", "net", "uts", "ipc"))
+        subprocess.run([sys.argv[1], "rm", "one"], check=False, timeout=5)
+        assert inspect("one")["status"] == "running"
+
+        run("stop", "--time", "2", "one")
+        assert wait_stopped("one")["exit_code"] == 0
+        assert "terminated gracefully" in run("logs", "one")
+        run("kill", "two")
+        assert wait_stopped("two")["exit_code"] == 137
+
+        run("run", "--name", "limits", "--cpus", "0.5", "--memory", "32MiB",
+            "--pids-limit", "6", "test", "/probe", "pids")
+        metrics = json.loads(run("stats", "--json", "limits"))
+        assert metrics["pids_events"]["max"] > 0, metrics
+        assert metrics["memory_max"] == 33554432 and metrics["cpu_max"] == "50000 100000", metrics
+        assert not Path(inspect("limits")["cgroup_path"]).exists()
+
+        run("run", "--name", "bad", "test", "/missing", code=125)
+        failed = inspect("bad")
+        assert failed["status"] == "failed" and "execute /missing" in failed["error"], failed
+        assert not Path(failed["cgroup_path"]).exists()
+    finally:
+        for name in names:
+            subprocess.run([sys.argv[1], "kill", name], capture_output=True, timeout=20)
+            subprocess.run([sys.argv[1], "rm", name], capture_output=True, timeout=20)

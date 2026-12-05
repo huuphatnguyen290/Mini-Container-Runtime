@@ -1,0 +1,31 @@
+name: Linux integration
+
+on:
+  push:
+    branches: [feature/linux-integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev libgtest-dev pkg-config busybox-static
+      - name: Build with integration tests
+        run: |
+          cmake --preset release -DNANO_INTEGRATION_TESTS=ON
+          cmake --build --preset release --parallel 2
+      - name: Verify kernel isolation in a delegated service
+        run: |
+          sudo systemd-run --wait --pipe --collect \
+            --unit="nano-verification-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --property=Delegate=yes --property=RuntimeMaxSec=240 \
+            /bin/bash "$PWD/scripts/with-delegated-cgroup.sh" \
+            ctest --test-dir "$PWD/build/release" -L integration -V
