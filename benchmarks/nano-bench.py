@@ -11,6 +11,7 @@ import tempfile
 
 import resources
 import startup
+import storage
 
 
 class Harness:
@@ -75,29 +76,36 @@ def host_information(binary):
 
 def main():
     parser = argparse.ArgumentParser(description="Run NanoRuntime benchmarks in a dedicated Linux VM")
-    parser.add_argument("benchmark", choices=["startup", "memory", "cpu"])
+    parser.add_argument("benchmark", choices=["startup", "memory", "cpu", "filesystem"])
     parser.add_argument("--nano", required=True, type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--workload", required=True, type=lambda path: str(Path(path).resolve()))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--runs", type=int)
+    parser.add_argument("--containers", type=int, default=20)
     args = parser.parse_args()
     runs = args.runs if args.runs is not None else (50 if args.benchmark == "memory" else 100)
     if not 1 <= runs <= 1000:
         parser.error("--runs must be between 1 and 1000")
+    if not 1 <= args.containers <= 50:
+        parser.error("--containers must be between 1 and 50")
     if not os.environ.get("NANO_CGROUP_PARENT"):
         parser.error("a delegated NANO_CGROUP_PARENT is required")
     subprocess.run([args.nano, "doctor"], check=True, timeout=15, stdout=sys.stderr)
     with tempfile.TemporaryDirectory(prefix="nano-bench-", dir="/var/tmp") as work:
         runtime = Harness(args.nano, args.workload, work)
-        runtime.fixture()
+        if args.benchmark != "filesystem":
+            runtime.fixture()
         if args.benchmark == "startup":
             result = startup.run(runtime, runs)
             concise = {k: v for k, v in result["full"].items() if k != "samples_ms"}
         elif args.benchmark == "memory":
             result = resources.memory(runtime, runs)
             concise = {k: v for k, v in result.items() if k != "trials"}
-        else:
+        elif args.benchmark == "cpu":
             concise = result = resources.cpu(runtime)
+        else:
+            result = storage.run(runtime, args.containers)
+            concise = {pattern: row["savings_percent"] for pattern, row in result["patterns"].items()}
         report = {"benchmark": args.benchmark, "host": host_information(args.nano), "results": result}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n")
