@@ -2,7 +2,7 @@ name: NanoRuntime benchmarks
 
 on:
   push:
-    branches: [feature/performance-verification]
+    branches: [feature/performance-verification, feature/startup-profiling]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - name: Install benchmark dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev pkg-config busybox-static
+          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev pkg-config busybox-static strace
       - name: Build optimized runtime and bounded workload
         run: |
           cmake --preset release -DBUILD_TESTING=OFF -DNANO_BENCHMARKS=ON
