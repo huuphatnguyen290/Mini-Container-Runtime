@@ -132,9 +132,10 @@ std::vector<std::string> container_environment(const RunOptions& options) {
 }  // namespace
 
 int Containers::run(const RunOptions& options) {
-    if (::geteuid() != 0) {
+    if (!has_container_capabilities()) {
         throw std::runtime_error(
-            "container execution requires root in a dedicated Linux environment");
+            "container execution requires root with namespace and mount capabilities; see nano "
+            "doctor");
     }
     if (!options.cwd.is_absolute()) {
         throw std::invalid_argument("container working directory must be absolute");
@@ -216,8 +217,10 @@ int Containers::run(const RunOptions& options) {
 }
 
 int Containers::start(std::string_view identifier, bool detached) {
-    if (::geteuid() != 0) {
-        throw std::runtime_error("container execution requires root");
+    if (!has_container_capabilities()) {
+        throw std::runtime_error(
+            "container execution requires root with namespace and mount capabilities; see nano "
+            "doctor");
     }
     auto lock = store_.lock();
     auto metadata = store_.lookup(identifier);
@@ -372,7 +375,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         if (terminal) {
             terminal->relay(identity, signals);
         } else {
-            monitor_workload(identity, log_input.get(), directory / "output.log", &signals);
+            monitor_workload(identity, log_input.get(), directory / "output.log", signals);
         }
         exit = child.wait();
     } catch (const std::exception& error) {
@@ -538,7 +541,7 @@ int Containers::execute(std::string_view identifier, const std::vector<std::stri
     if (terminal) {
         terminal->relay(identity, signals);
     } else {
-        monitor_workload(identity, -1, {}, &signals);
+        monitor_workload(identity, -1, {}, signals);
     }
     return child.wait();
 }

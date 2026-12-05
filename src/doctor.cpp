@@ -1,6 +1,5 @@
 #include "nano/doctor.hpp"
 
-#include <linux/capability.h>
 #include <linux/magic.h>
 #include <sched.h>
 #include <sys/prctl.h>
@@ -15,9 +14,9 @@
 #include <iomanip>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <sstream>
 
 #include "nano/common.hpp"
+#include "nano/isolation.hpp"
 #include "nano/process.hpp"
 
 namespace nano {
@@ -43,18 +42,6 @@ bool has_word(const fs::path& file, std::string_view word) {
     return false;
 }
 
-unsigned long long effective_capabilities() {
-    std::ifstream status("/proc/self/status");
-    for (std::string line; std::getline(status, line);) {
-        if (line.starts_with("CapEff:")) {
-            unsigned long long bits = 0;
-            std::istringstream(line.substr(7)) >> std::hex >> bits;
-            return bits;
-        }
-    }
-    return 0;
-}
-
 }  // namespace
 
 int doctor(bool json) {
@@ -66,11 +53,12 @@ int doctor(bool json) {
     checks["Linux kernel"] = kernel.release;
     bool namespaces = true;
     for (const auto& [name, flag] :
-         std::array<std::pair<const char*, int>, 5>{{{"PID namespaces", CLONE_NEWPID},
+         std::array<std::pair<const char*, int>, 6>{{{"PID namespaces", CLONE_NEWPID},
                                                      {"Mount namespaces", CLONE_NEWNS},
                                                      {"Network namespaces", CLONE_NEWNET},
                                                      {"UTS namespaces", CLONE_NEWUTS},
-                                                     {"IPC namespaces", CLONE_NEWIPC}}}) {
+                                                     {"IPC namespaces", CLONE_NEWIPC},
+                                                     {"Cgroup namespaces", CLONE_NEWCGROUP}}}) {
         const int result = probe_namespace(flag);
         checks[name] = status_word(result);
         namespaces = namespaces && result == 0;
@@ -89,14 +77,12 @@ int doctor(bool json) {
     checks["Memory controller enabled"] = memory;
     checks["PIDs controller enabled"] = pids;
     const bool delegated = !environment("NANO_CGROUP_PARENT").empty() && unified &&
+                           parent.is_absolute() && fs::canonical(parent) != "/sys/fs/cgroup" &&
                            ::access(parent.c_str(), W_OK | X_OK) == 0 &&
                            ::access((parent / "cgroup.procs").c_str(), W_OK) == 0;
     checks["Cgroup access"] = delegated ? "Write access detected" : "Delegated parent required";
 
-    const auto capabilities = effective_capabilities();
-    constexpr unsigned long long required = (1ULL << CAP_SYS_ADMIN) | (1ULL << CAP_NET_ADMIN) |
-                                            (1ULL << CAP_SETPCAP) | (1ULL << CAP_MKNOD);
-    const bool privileged = ::geteuid() == 0 && (capabilities & required) == required;
+    const bool privileged = has_container_capabilities();
     checks["Required capabilities"] = privileged ? "Available" : "Unavailable";
     const bool overlay = has_word("/proc/filesystems", "overlay");
     checks["OverlayFS"] = overlay ? "Registered in kernel" : "Not registered";
@@ -104,6 +90,10 @@ int doctor(bool json) {
     checks["Seccomp"] = seccomp ? "Available" : "Unavailable";
     Fd network(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
     checks["IPv4 sockets"] = static_cast<bool>(network);
+    checks["Bridge tools"] =
+        (::access("/usr/sbin/ip", X_OK) == 0 || ::access("/usr/bin/ip", X_OK) == 0)
+            ? "iproute2 available"
+            : "iproute2 required for bridge mode";
 
     const auto state = fs::absolute(environment("NANO_STATE_DIR", "/var/lib/nano-runtime"));
     auto probe = state;

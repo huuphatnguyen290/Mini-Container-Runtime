@@ -216,12 +216,11 @@ int supervise_exec(Fd& errors, const std::vector<std::string>& command,
 }
 
 void monitor_workload(const ProcessIdentity& identity, int output, const fs::path& log_file,
-                      const Signals* signals) {
+                      const Signals& signals) {
     auto pidfd = identity.open_live();
     RotatingLog log(output < 0 ? fs::path{} : log_file);
-    pollfd descriptors[]{{pidfd.get(), POLLIN, 0},
-                         {output, POLLIN, 0},
-                         {signals ? signals->descriptor() : -1, POLLIN, 0}};
+    pollfd descriptors[]{
+        {pidfd.get(), POLLIN, 0}, {output, POLLIN, 0}, {signals.descriptor(), POLLIN, 0}};
     while (descriptors[0].fd >= 0 || descriptors[1].fd >= 0) {
         const int events = ::poll(descriptors, 3, -1);
         if (events < 0) {
@@ -231,7 +230,7 @@ void monitor_workload(const ProcessIdentity& identity, int output, const fs::pat
             system_error("monitor container");
         }
         if (descriptors[2].revents & POLLIN) {
-            const int signal = signals->receive();
+            const int signal = signals.receive();
             if (signal != SIGCHLD && signal != SIGWINCH && descriptors[0].fd >= 0) {
                 signal_process(pidfd.get(), signal);
             }

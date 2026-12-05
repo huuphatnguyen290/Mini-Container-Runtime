@@ -26,6 +26,6 @@ int supervise_workload(Fd& errors, const std::vector<std::string>& command,
 int supervise_exec(Fd& errors, const std::vector<std::string>& command,
                    const std::vector<std::string>& environment);
 void monitor_workload(const ProcessIdentity& identity, int output, const fs::path& log_file,
-                      const Signals* signals);
+                      const Signals& signals);
 
 }  // namespace nano

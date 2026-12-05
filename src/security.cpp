@@ -109,6 +109,24 @@ void close_inherited_fds(int startup_fd) {
     }
 }
 
+bool has_container_capabilities() {
+    if (::geteuid() != 0) {
+        return false;
+    }
+    __user_cap_header_struct header{_LINUX_CAPABILITY_VERSION_3, 0};
+    __user_cap_data_struct capabilities[2]{};
+    if (::syscall(SYS_capget, &header, capabilities) != 0) {
+        system_error("read effective capabilities");
+    }
+    for (unsigned cap :
+         {CAP_SYS_ADMIN, CAP_NET_ADMIN, CAP_SYS_CHROOT, CAP_SETPCAP, CAP_MKNOD, CAP_SETGID}) {
+        if ((capabilities[cap / 32].effective & (1U << (cap % 32))) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void restrict_workload() {
     if (::setgroups(0, nullptr) != 0) {
         system_error("clear supplementary groups");
