@@ -89,7 +89,8 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         first = inspect("one")["namespaces"]
         second = inspect("two")["namespaces"]
         assert all(first[key] != second[key] for key in ("pid", "mnt", "net", "uts", "ipc"))
-        subprocess.run([sys.argv[1], "rm", "one"], check=False, timeout=5)
+        run("rm", "one", code=1)
+        run("run", "-d", "--name", "one", "test", "/probe", "listen", code=1)
         assert inspect("one")["status"] == "running"
 
         run("stop", "--time", "2", "one")
@@ -124,11 +125,11 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         wait_log("orphan", "listening")
         supervised = inspect("orphan")
         host_supervisor = supervised["supervisor"]
-        with Path(f"/proc/{host_supervisor['pid']}/stat").open() as stat:
-            observed_start = stat.read().rsplit(")", 1)[1].split()[19]
-        assert observed_start == host_supervisor["start_time"]
         pidfd = os.pidfd_open(host_supervisor["pid"])
         try:
+            with Path(f"/proc/{host_supervisor['pid']}/stat").open() as stat:
+                observed_start = stat.read().rsplit(")", 1)[1].split()[19]
+            assert observed_start == host_supervisor["start_time"]
             signal.pidfd_send_signal(pidfd, signal.SIGKILL)
         finally:
             os.close(pidfd)
