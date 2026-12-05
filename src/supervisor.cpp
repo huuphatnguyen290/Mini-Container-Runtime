@@ -67,6 +67,33 @@ class RotatingLog {
     bool new_line_ = true;
 };
 
+[[noreturn]] void run_application(Fd& errors, const std::vector<std::string>& command,
+                                  const std::vector<std::string>& environment) {
+    try {
+        ::signal(SIGPIPE, SIG_DFL);
+        for (const int signal : forwarded) {
+            struct sigaction action {};
+            action.sa_handler = SIG_DFL;
+            ::sigemptyset(&action.sa_mask);
+            if (::sigaction(signal, &action, nullptr) < 0) {
+                system_error("reset workload signal handler");
+            }
+        }
+        sigset_t empty;
+        ::sigemptyset(&empty);
+        if (::sigprocmask(SIG_SETMASK, &empty, nullptr) != 0) {
+            system_error("unblock workload signals");
+        }
+        execute_workload(command, environment);
+    } catch (const std::exception& error) {
+        try {
+            write_all(errors.get(), error.what());
+        } catch (...) {
+        }
+    }
+    ::_exit(127);
+}
+
 }  // namespace
 
 Signals::Signals(bool namespace_init) {
@@ -127,29 +154,7 @@ int supervise_workload(Fd& errors, const std::vector<std::string>& command,
         system_error("fork container workload");
     }
     if (workload == 0) {
-        try {
-            ::signal(SIGPIPE, SIG_DFL);
-            for (const int signal : forwarded) {
-                struct sigaction action {};
-                action.sa_handler = SIG_DFL;
-                ::sigemptyset(&action.sa_mask);
-                if (::sigaction(signal, &action, nullptr) < 0) {
-                    system_error("reset workload signal handler");
-                }
-            }
-            sigset_t empty;
-            ::sigemptyset(&empty);
-            if (::sigprocmask(SIG_SETMASK, &empty, nullptr) != 0) {
-                system_error("unblock workload signals");
-            }
-            execute_workload(command, environment);
-        } catch (const std::exception& error) {
-            try {
-                write_all(errors.get(), error.what());
-            } catch (...) {
-            }
-        }
-        ::_exit(127);
+        run_application(errors, command, environment);
     }
     errors.reset();
 
@@ -172,6 +177,39 @@ int supervise_workload(Fd& errors, const std::vector<std::string>& command,
                 }
                 break;
             }
+        }
+    }
+}
+
+int supervise_exec(Fd& errors, const std::vector<std::string>& command,
+                   const std::vector<std::string>& environment) {
+    Signals signals(false);
+    restrict_workload();
+    const auto application = ::fork();
+    if (application < 0) {
+        system_error("fork exec workload");
+    }
+    if (application == 0) {
+        run_application(errors, command, environment);
+    }
+    errors.reset();
+    for (;;) {
+        const int signal = signals.receive();
+        if (signal == SIGCHLD) {
+            int status;
+            pid_t exited;
+            do {
+                exited = ::waitpid(application, &status, WNOHANG);
+            } while (exited < 0 && errno == EINTR);
+            if (exited == application) {
+                return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            }
+            if (exited < 0) {
+                system_error("wait for exec workload");
+            }
+        } else if (signal != SIGWINCH) {
+            // The direct child still reserves its PID until waitpid reaps it.
+            ::kill(application, signal);
         }
     }
 }

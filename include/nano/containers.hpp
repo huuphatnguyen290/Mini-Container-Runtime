@@ -26,6 +26,7 @@ class Containers {
     int start(std::string_view identifier, bool detached);
     nlohmann::json inspect(std::string_view identifier);
     std::vector<nlohmann::json> list(bool all);
+    int execute(std::string_view identifier, const std::vector<std::string>& command, bool terminal);
     void stop(std::string_view identifier, unsigned seconds, bool force);
     void remove(std::string_view identifier);
     nlohmann::json stats(std::string_view identifier);

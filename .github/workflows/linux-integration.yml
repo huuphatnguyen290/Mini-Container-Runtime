@@ -2,7 +2,7 @@ name: Linux integration
 
 on:
   push:
-    branches: [feature/linux-integration]
+    branches: [main, feature/linux-integration, feature/container-exec]
   workflow_dispatch:
 
 permissions:

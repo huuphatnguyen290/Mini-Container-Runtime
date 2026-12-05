@@ -12,6 +12,7 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <poll.h>
+#include <sched.h>
 #include <stdexcept>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -444,6 +445,69 @@ std::vector<json> Containers::list(bool all) {
         return a.at("name") < b.at("name");
     });
     return containers;
+}
+
+int Containers::execute(std::string_view identifier, const std::vector<std::string>& command,
+                        bool use_terminal) {
+    if (::geteuid() != 0) {
+        throw std::runtime_error("container namespace entry requires root");
+    }
+    auto lock = store_.lock();
+    auto metadata = store_.lookup(identifier);
+    refresh(metadata);
+    if (metadata.at("status") != "running") {
+        throw std::runtime_error("container must be running to execute another workload");
+    }
+    if (command.empty() || command.front().empty()) {
+        throw std::invalid_argument("supply a command to execute");
+    }
+    const auto init = get_identity(metadata.at("init"));
+    auto active_init = init.open_live();
+    if (!active_init) {
+        throw std::runtime_error("container exited before namespace entry");
+    }
+    const auto init_root = fs::path("/proc") / std::to_string(init.pid) / "root";
+    auto root = open_fd(init_root, O_PATH | O_DIRECTORY);
+    const auto cwd = metadata.at("cwd").get<std::string>();
+    const auto environment = metadata.at("environment").get<std::vector<std::string>>();
+    Signals signals(false);
+    std::optional<Terminal> terminal;
+    if (use_terminal) {
+        terminal.emplace();
+    }
+    auto child = Child::spawn(0, [&](Fd& errors) {
+        // A single setns on the pidfd ties namespace entry to the verified task.
+        // If the PID was recycled while opening root, this pidfd no longer permits entry.
+        constexpr int namespaces =
+            CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWCGROUP;
+        if (::setns(active_init.get(), namespaces) != 0) {
+            system_error("join container namespaces");
+        }
+        if (::fchdir(root.get()) != 0 || ::chroot(".") != 0 || ::chdir("/") != 0 ||
+            ::chdir(cwd.c_str()) != 0) {
+            system_error("enter container root filesystem");
+        }
+        if (terminal) {
+            terminal->attach();
+        }
+        validate_standard_fds();
+        close_inherited_fds(errors.get());
+        return supervise_exec(errors, command, environment);
+    });
+    if (terminal) {
+        terminal->close_slave();
+    }
+    cgroup_for(metadata).attach(child.pid());
+    const auto identity = ProcessIdentity::capture(child.pid());
+    child.start();
+    child.await_exec();
+    lock.close_in_child();
+    if (terminal) {
+        terminal->relay(identity, signals);
+    } else {
+        monitor_workload(identity, -1, {}, &signals);
+    }
+    return child.wait();
 }
 
 void Containers::stop(std::string_view identifier, unsigned seconds, bool force) {

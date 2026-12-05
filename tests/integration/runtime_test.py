@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         for name in ("one", "two"):
             run("run", "-d", "--name", name, "test", "/probe", "listen")
             wait_log(name, "listening")
+        executed = run("exec", "-it", "one", "/bin/busybox", "sh", "-c",
+                       "test -t 0 && echo $HOSTNAME; /bin/busybox hostname; /bin/busybox cat /shared")
+        assert executed.strip().split()[-2:] == ["one", "top"], executed
         first = inspect("one")["namespaces"]
         second = inspect("two")["namespaces"]
         assert all(first[key] != second[key] for key in ("pid", "mnt", "net", "uts", "ipc"))

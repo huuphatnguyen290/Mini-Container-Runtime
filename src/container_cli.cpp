@@ -125,6 +125,24 @@ int container_command(std::span<char*> arguments) {
     if (command == "logs" || command == "stats") {
         return observation_command(runtime, command, arguments);
     }
+    if (command == "exec") {
+        bool terminal = false;
+        if (!arguments.empty() &&
+            (arguments.front() == std::string_view("-it") ||
+             arguments.front() == std::string_view("-t") ||
+             arguments.front() == std::string_view("--tty"))) {
+            terminal = true;
+            arguments = arguments.subspan(1);
+        }
+        if (arguments.size() < 2) {
+            throw std::invalid_argument("usage: nano exec [-it] CONTAINER COMMAND [ARG ...]");
+        }
+        std::vector<std::string> workload;
+        for (const auto argument : arguments.subspan(1)) {
+            workload.emplace_back(argument);
+        }
+        return runtime.execute(arguments[0], workload, terminal);
+    }
     if (command == "ps") {
         return print_containers(runtime, arguments);
     }
