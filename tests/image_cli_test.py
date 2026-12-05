@@ -72,3 +72,13 @@ with tempfile.TemporaryDirectory(prefix="nano-images-") as temporary:
     assert layer.exists()
     run("system", "prune", "--force")
     assert not layer.exists()
+
+    staging = state / "staging" / ("f" * 32)
+    staging.mkdir()
+    unknown = state / "staging" / "unrelated"
+    unknown.mkdir()
+    issues = json.loads(run("system", "check", "--json", success=False))
+    assert [report["kind"] for report in issues] == ["abandoned-staging"]
+    run("system", "prune", "--force")
+    assert not staging.exists() and unknown.exists()
+    assert json.loads(run("system", "check", "--json")) == []

@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "nano/images.hpp"
+#include "nano/recovery.hpp"
 
 namespace nano {
 
@@ -50,12 +51,28 @@ int image_command(std::span<char*> arguments) {
             std::cout << storage_usage(store).dump(2) << '\n';
             return 0;
         }
+        if (subcommand == "check" &&
+            (arguments.empty() ||
+             (arguments.size() == 1 && arguments.front() == std::string_view("--json")))) {
+            const auto issues = check_storage(store);
+            if (arguments.empty()) {
+                std::cout << issues.size() << " issue(s)\n";
+                for (const auto& issue : issues) {
+                    std::cout << issue.dump() << '\n';
+                }
+            } else {
+                std::cout << issues.dump(2) << '\n';
+            }
+            return issues.empty() ? 0 : 1;
+        }
         if (subcommand == "prune" && arguments.size() == 1 &&
             arguments.front() == std::string_view("--force")) {
-            std::cout << "Reclaimed layer bytes: " << collect_layers(store, true) << '\n';
+            std::cout << "Reclaimed layer bytes: " << collect_layers(store, true) << '\n'
+                      << "Reclaimed staging bytes: " << remove_abandoned_staging(store) << '\n';
             return 0;
         }
-        throw std::invalid_argument("usage: nano system df [--json] | nano system prune --force");
+        throw std::invalid_argument(
+            "usage: nano system df|check [--json] | nano system prune --force");
     }
 
     if (subcommand == "import" && !arguments.empty()) {

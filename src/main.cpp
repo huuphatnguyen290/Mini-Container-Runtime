@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
                      "  exec [-it] CONTAINER COMMAND [ARG ...]\n"
                      "  logs [-f] [--tail LINES] CONTAINER\n"
                      "  stats [--no-stream] [--json] [CONTAINER]\n"
-                     "  system df [--json] | prune --force\n";
+                     "  system df|check [--json] | prune --force\n";
         return 0;
     }
     if (command == "--version" || command == "-V") {

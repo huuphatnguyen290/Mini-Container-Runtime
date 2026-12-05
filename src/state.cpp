@@ -80,6 +80,9 @@ DirectoryLock::DirectoryLock(const fs::path& path)
 }
 
 StateStore::StateStore(fs::path root) : root_(fs::absolute(root).lexically_normal()) {
+    if (root_ != root_.root_path() && root_.filename().empty()) {
+        root_ = root_.parent_path();
+    }
     if (root_ == root_.root_path() || root_.string().find_first_of(":,\\\n") != std::string::npos) {
         throw std::invalid_argument("state path cannot be / or contain OverlayFS separators");
     }
@@ -182,10 +185,14 @@ void StateStore::save(const nlohmann::json& metadata) const {
 }
 
 void atomic_json(const fs::path& path, const nlohmann::json& data) {
+    const auto serialized = data.dump() + '\n';
+    if (serialized.size() > 1024 * 1024) {
+        throw std::invalid_argument("metadata exceeds the 1 MiB size limit");
+    }
     const auto temporary = path.parent_path() / (".tmp-" + random_id());
     try {
         auto descriptor = open_fd(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-        write_all(descriptor.get(), data.dump() + '\n');
+        write_all(descriptor.get(), serialized);
         sync_fd(descriptor.get());
         fs::rename(temporary, path);
         sync_fd(open_fd(path.parent_path(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW).get());
