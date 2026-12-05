@@ -7,6 +7,7 @@
 #include <memory>
 #include <sched.h>
 #include <seccomp.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -55,6 +56,11 @@ void filter_syscalls() {
         check_seccomp(seccomp_rule_add(filter.get(), SCMP_ACT_ERRNO(EPERM), SCMP_SYS(socket), 1,
                                        SCMP_A0(SCMP_CMP_EQ, static_cast<scmp_datum_t>(domain))),
                       "filter socket domain");
+    }
+    for (unsigned long request : {TIOCSTI, TIOCLINUX}) {
+        check_seccomp(seccomp_rule_add(filter.get(), SCMP_ACT_ERRNO(EPERM), SCMP_SYS(ioctl), 1,
+                                       SCMP_A1(SCMP_CMP_EQ, request)),
+                      "filter terminal input injection");
     }
     check_seccomp(seccomp_load(filter.get()), "load seccomp profile");
 }

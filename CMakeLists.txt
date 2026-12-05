@@ -28,7 +28,7 @@ find_package(LibArchive REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SECCOMP REQUIRED IMPORTED_TARGET libseccomp)
 add_library(nano_core STATIC src/common.cpp src/process.cpp src/doctor.cpp src/cgroups.cpp src/state.cpp src/images.cpp
-    src/namespaces.cpp src/rootfs.cpp src/security.cpp src/supervisor.cpp src/containers.cpp src/logs.cpp)
+    src/namespaces.cpp src/rootfs.cpp src/security.cpp src/supervisor.cpp src/containers.cpp src/logs.cpp src/terminal.cpp)
 target_include_directories(nano_core PUBLIC include)
 target_link_libraries(nano_core PUBLIC nano_options nlohmann_json::nlohmann_json PRIVATE OpenSSL::Crypto LibArchive::LibArchive PkgConfig::SECCOMP)
 

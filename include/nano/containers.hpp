@@ -11,6 +11,7 @@ struct RunOptions {
     std::string hostname;
     fs::path cwd = "/";
     bool detached = false;
+    bool terminal = false;
     bool read_only = false;
     Limits limits;
     std::vector<std::string> command;

@@ -34,6 +34,8 @@ RunOptions run_options(std::span<char*> arguments) {
             flags = false;
         } else if (argument == "--detach" || argument == "-d") {
             result.detached = true;
+        } else if (argument == "--tty" || argument == "-t" || argument == "-it" || argument == "-ti") {
+            result.terminal = true;
         } else if (argument == "--interactive" || argument == "-i") {
             // Foreground workloads already inherit stdin.
         } else if (argument == "--name" || argument == "-n") {
@@ -72,6 +74,9 @@ RunOptions run_options(std::span<char*> arguments) {
         }
     }
     require_name(result.image);
+    if (result.detached && result.terminal) {
+        throw std::invalid_argument("--tty requires a foreground run");
+    }
     return result;
 }
 

@@ -2,6 +2,7 @@
 
 #include "nano/isolation.hpp"
 #include "nano/supervisor.hpp"
+#include "nano/terminal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -169,6 +170,7 @@ int Containers::run(const RunOptions& options) {
                   {"hostname", hostname},
                   {"cwd", options.cwd.string()},
                   {"read_only", options.read_only},
+                  {"terminal", options.terminal},
                   {"network", "none"},
                   {"limits", options.limits},
                   {"created_at", clock_stamp()},
@@ -271,6 +273,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
     const auto hostname = metadata.at("hostname").get<std::string>();
     const auto cwd = fs::path(metadata.at("cwd").get<std::string>());
     const bool read_only = metadata.at("read_only").get<bool>();
+    const bool use_terminal = !detached && metadata.value("terminal", false);
     std::vector<fs::path> layers;
     for (const auto& layer : metadata.at("layers")) {
         layers.push_back(store_.layer(layer.at("digest").get<std::string>()));
@@ -300,11 +303,18 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         store_.save(metadata);
 
         Signals signals(false);
+        std::optional<Terminal> terminal;
+        if (use_terminal) {
+            terminal.emplace();
+        }
         auto [log_input, log_output] = detached ? output_pipe() : std::pair<Fd, Fd>{};
         auto child = Child::spawn(container_namespaces(), [&](Fd& errors) {
             if (detached) {
                 duplicate_stdio(log_output.get(), STDOUT_FILENO);
                 duplicate_stdio(log_output.get(), STDERR_FILENO);
+            }
+            if (terminal) {
+                terminal->attach();
             }
             validate_standard_fds();
             close_inherited_fds(errors.get());
@@ -313,6 +323,9 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
             return supervise_workload(errors, command, env);
         });
         log_output.reset();
+        if (terminal) {
+            terminal->close_slave();
+        }
         group.attach(child.pid());
         const auto identity = ProcessIdentity::capture(child.pid());
         metadata["init"] = process_value(identity);
@@ -328,7 +341,11 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         lock.close_in_child();
         locked = false;
         notify_parent(notify, "OK");
-        monitor_workload(identity, log_input.get(), directory / "output.log", &signals);
+        if (terminal) {
+            terminal->relay(identity, signals);
+        } else {
+            monitor_workload(identity, log_input.get(), directory / "output.log", &signals);
+        }
         exit = child.wait();
     } catch (const std::exception& error) {
         metadata["error"] = error.what();

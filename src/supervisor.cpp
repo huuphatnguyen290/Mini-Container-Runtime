@@ -84,6 +84,9 @@ Signals::Signals(bool namespace_init) {
         }
     }
     ::sigaddset(&mask, SIGCHLD);
+    if (!namespace_init) {
+        ::sigaddset(&mask, SIGWINCH);
+    }
     if (::sigprocmask(SIG_BLOCK, &mask, &old_) < 0) {
         system_error("block signals");
     }
@@ -125,6 +128,7 @@ int supervise_workload(Fd& errors, const std::vector<std::string>& command,
     }
     if (workload == 0) {
         try {
+            ::signal(SIGPIPE, SIG_DFL);
             for (const int signal : forwarded) {
                 struct sigaction action {};
                 action.sa_handler = SIG_DFL;
@@ -188,7 +192,7 @@ void monitor_workload(const ProcessIdentity& identity, int output,
         }
         if (descriptors[2].revents & POLLIN) {
             const int signal = signals->receive();
-            if (signal != SIGCHLD && descriptors[0].fd >= 0) {
+            if (signal != SIGCHLD && signal != SIGWINCH && descriptors[0].fd >= 0) {
                 signal_process(pidfd.get(), signal);
             }
         }

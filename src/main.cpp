@@ -13,6 +13,7 @@
 
 int main(int argc, char** argv) {
     std::signal(SIGCHLD, SIG_DFL);
+    std::signal(SIGPIPE, SIG_IGN);
     for (int fd = 0; fd <= 2; ++fd) {
         if (::fcntl(fd, F_GETFD) == -1 && errno == EBADF && ::open("/dev/null", O_RDWR) != fd) {
             return 125;
@@ -27,7 +28,7 @@ int main(int argc, char** argv) {
                      "  image import ARCHIVE [LAYER ...] [--name NAME]\n"
                      "  image inspect NAME | tag SOURCE NAME | rm NAME\n"
                      "  run [OPTIONS] IMAGE [COMMAND [ARG ...]]\n"
-                     "      -d, --name, --hostname, --env, --workdir, --read-only\n"
+                     "      -d, -it, --name, --hostname, --env, --workdir, --read-only\n"
                      "      --memory, --memory-high, --swap, --cpus, --cpu-weight, --pids-limit\n"
                      "  ps [-a] [--json]\n"
                      "  inspect | start [-a] | stop [--time SECONDS] | kill | rm CONTAINER\n"

@@ -63,11 +63,14 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         add_bytes(archive, "shared", b"top")
 
     run("image", "import", str(base), str(top), "--name", "test")
-    names = ["identity", "copy", "peer", "one", "two", "limits", "bad"]
+    names = ["identity", "copy", "peer", "one", "two", "limits", "bad", "terminal"]
     try:
         identity = run("run", "--name", "identity", "--hostname", "nano-isolated", "test", "/probe", "identity")
         assert identity.strip() == "2 nano nano-isolated", identity
         assert socket.gethostname() != "nano-isolated"
+        terminal = run("run", "-it", "--name", "terminal", "test", "/bin/busybox",
+                       "sh", "-c", "test -t 0 && test -t 1 && echo terminal-ready")
+        assert terminal.strip() == "terminal-ready", terminal
 
         assert run("run", "--name", "copy", "test", "/bin/busybox", "sh", "-c",
                    "echo changed > /shared; /bin/busybox rm -f /delete-me; /bin/busybox cat /shared").strip() == "changed"
