@@ -2,6 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -63,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         add_bytes(archive, "shared", b"top")
 
     run("image", "import", str(base), str(top), "--name", "test")
-    names = ["identity", "copy", "peer", "one", "two", "limits", "bad", "terminal", "bridge-server", "bridge-client"]
+    names = ["identity", "copy", "peer", "one", "two", "limits", "bad", "terminal", "bridge-server", "bridge-client", "orphan"]
     try:
         identity = run("run", "--name", "identity", "--hostname", "nano-isolated", "test", "/probe", "identity")
         assert identity.strip() == "2 nano nano-isolated", identity
@@ -118,6 +119,30 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         assert metrics["pids_events"]["max"] > 0, metrics
         assert metrics["memory_max"] == 33554432 and metrics["cpu_max"] == "50000 100000", metrics
         assert not Path(inspect("limits")["cgroup_path"]).exists()
+
+        run("run", "-d", "--name", "orphan", "test", "/probe", "listen")
+        wait_log("orphan", "listening")
+        supervised = inspect("orphan")
+        host_supervisor = supervised["supervisor"]
+        with Path(f"/proc/{host_supervisor['pid']}/stat").open() as stat:
+            observed_start = stat.read().rsplit(")", 1)[1].split()[19]
+        assert observed_start == host_supervisor["start_time"]
+        pidfd = os.pidfd_open(host_supervisor["pid"])
+        try:
+            signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+        finally:
+            os.close(pidfd)
+        for _ in range(100):
+            recovered = inspect("orphan")
+            if recovered["status"] == "orphaned":
+                break
+            time.sleep(0.05)
+        assert recovered["status"] == "orphaned", recovered
+        issues = json.loads(run("system", "check", "--json", code=1))
+        assert {"kind": "orphaned-init", "container": supervised["id"]} in issues
+        run("stop", "--time", "2", "orphan")
+        assert inspect("orphan")["status"] == "failed"
+        assert not Path(supervised["cgroup_path"]).exists()
 
         run("run", "--name", "bad", "test", "/missing", code=125)
         failed = inspect("bad")
