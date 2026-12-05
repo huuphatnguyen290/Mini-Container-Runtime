@@ -9,6 +9,7 @@ struct RunOptions {
     std::string image;
     std::string name;
     std::string hostname;
+    std::string network = "none";
     fs::path cwd = "/";
     bool detached = false;
     bool terminal = false;

@@ -2,7 +2,7 @@ name: Linux integration
 
 on:
   push:
-    branches: [main, feature/linux-integration, feature/container-exec]
+    branches: [main, feature/linux-integration, feature/container-exec, feature/bridge-networking]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev libgtest-dev pkg-config busybox-static
+          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev libgtest-dev pkg-config busybox-static iproute2
       - name: Build with integration tests
         run: |
           cmake --preset release -DNANO_INTEGRATION_TESTS=ON

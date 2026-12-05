@@ -52,8 +52,9 @@ RunOptions run_options(std::span<char*> arguments) {
         } else if (argument == "--read-only") {
             result.read_only = true;
         } else if (argument == "--network") {
-            if (value() != "none") {
-                throw std::invalid_argument("supported network mode: none (private loopback)");
+            result.network = value();
+            if (result.network != "none" && result.network != "bridge") {
+                throw std::invalid_argument("supported network modes: none and bridge");
             }
         } else if (argument == "--memory" || argument == "-m") {
             result.limits.memory = parse_bytes(value());

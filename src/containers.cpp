@@ -17,6 +17,7 @@
 #include <thread>
 
 #include "nano/isolation.hpp"
+#include "nano/network.hpp"
 #include "nano/supervisor.hpp"
 #include "nano/terminal.hpp"
 
@@ -180,7 +181,7 @@ int Containers::run(const RunOptions& options) {
                   {"cwd", options.cwd.string()},
                   {"read_only", options.read_only},
                   {"terminal", options.terminal},
-                  {"network", "none"},
+                  {"network", options.network},
                   {"limits", options.limits},
                   {"created_at", clock_stamp()},
                   {"status", "created"},
@@ -194,6 +195,9 @@ int Containers::run(const RunOptions& options) {
                   {"init", nullptr},
                   {"supervisor", nullptr},
                   {"exit_code", nullptr}};
+    if (options.network == "bridge") {
+        metadata["ipv4"] = reserve_bridge_address(store_);
+    }
     if (::mkdir(temporary.c_str(), 0700) != 0) {
         system_error("create container state");
     }
@@ -290,6 +294,8 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         layers.push_back(store_.layer(layer.at("digest").get<std::string>()));
     }
 
+    std::optional<BridgeNetwork> bridge;
+    const auto address = metadata.value("ipv4", "");
     bool owns_group = metadata.at("cgroup_owned").get<bool>();
     bool locked = true;
     int exit = 125;
@@ -314,6 +320,10 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         metadata["cgroup_owned"] = true;
         store_.save(metadata);
 
+        if (metadata.at("network") == "bridge") {
+            bridge.emplace(store_, id);
+        }
+
         Signals signals(false);
         std::optional<Terminal> terminal;
         if (use_terminal) {
@@ -331,6 +341,9 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
             validate_standard_fds();
             close_inherited_fds(errors.get());
             configure_namespace(hostname);
+            if (bridge) {
+                configure_bridge_peer(id, address);
+            }
             mount_container_root(directory, layers, cwd, read_only);
             return supervise_workload(errors, command, env);
         });
@@ -339,6 +352,9 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
             terminal->close_slave();
         }
         group.attach(child.pid());
+        if (bridge) {
+            bridge->connect(child.pid());
+        }
         const auto identity = ProcessIdentity::capture(child.pid());
         metadata["init"] = process_value(identity);
         for (const char* name : {"pid", "mnt", "net", "uts", "ipc"}) {
@@ -378,6 +394,13 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         }
     }
     auto finish = [&] {
+        if (bridge) {
+            try {
+                bridge->cleanup();
+            } catch (const std::exception& error) {
+                metadata["network_cleanup_error"] = error.what();
+            }
+        }
         metadata["status"] = metadata.contains("error") ? "failed" : "stopped";
         metadata["exited_at"] = clock_stamp();
         metadata["exit_code"] = exit;
@@ -567,7 +590,11 @@ void Containers::remove(std::string_view identifier) {
     if (metadata.at("cgroup_owned").get<bool>()) {
         cgroup_for(metadata).remove();
     }
-    fs::remove_all(store_.container(metadata.at("id").get<std::string>()));
+    const auto id = metadata.at("id").get<std::string>();
+    if (metadata.at("network") == "bridge") {
+        BridgeNetwork(store_, id).cleanup();
+    }
+    fs::remove_all(store_.container(id));
 }
 
 json Containers::stats(std::string_view identifier) {

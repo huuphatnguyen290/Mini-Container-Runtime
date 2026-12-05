@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         add_bytes(archive, "shared", b"top")
 
     run("image", "import", str(base), str(top), "--name", "test")
-    names = ["identity", "copy", "peer", "one", "two", "limits", "bad", "terminal"]
+    names = ["identity", "copy", "peer", "one", "two", "limits", "bad", "terminal", "bridge-server", "bridge-client"]
     try:
         identity = run("run", "--name", "identity", "--hostname", "nano-isolated", "test", "/probe", "identity")
         assert identity.strip() == "2 nano nano-isolated", identity
@@ -96,6 +96,17 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         assert "terminated gracefully" in run("logs", "one")
         run("kill", "two")
         assert wait_stopped("two")["exit_code"] == 137
+
+        run("run", "-d", "--network", "bridge", "--name", "bridge-server", "test",
+            "/probe", "bridge-listen")
+        wait_log("bridge-server", "listening")
+        server = inspect("bridge-server")
+        run("run", "--network", "bridge", "--name", "bridge-client", "test",
+            "/probe", "connect", server["ipv4"].split("/")[0])
+        assert inspect("bridge-client")["ipv4"] != server["ipv4"]
+        run("stop", "--time", "2", "bridge-server")
+        bridge = json.loads((Path(os.environ["NANO_STATE_DIR"]) / "bridge.json").read_text())
+        assert not (Path("/sys/class/net") / ("nb" + bridge["id"][:12])).exists()
 
         run("run", "--name", "limits", "--cpus", "0.5", "--memory", "32MiB",
             "--pids-limit", "6", "test", "/probe", "pids")

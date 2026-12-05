@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
                      "  image inspect NAME | tag SOURCE NAME | rm NAME\n"
                      "  run [OPTIONS] IMAGE [COMMAND [ARG ...]]\n"
                      "      -d, -it, --name, --hostname, --env, --workdir, --read-only\n"
+                     "      --network none|bridge\n"
                      "      --memory, --memory-high, --swap, --cpus, --cpu-weight, --pids-limit\n"
                      "  ps [-a] [--json]\n"
                      "  inspect | start [-a] | stop [--time SECONDS] | kill | rm CONTAINER\n"

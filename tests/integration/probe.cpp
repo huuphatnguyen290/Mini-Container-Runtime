@@ -21,7 +21,7 @@ volatile std::sig_atomic_t stopping = 0;
 
 void terminate(int) { stopping = 1; }
 
-int listen_and_wait() {
+int listen_and_wait(bool bridged) {
     std::signal(SIGTERM, terminate);
     const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
@@ -30,7 +30,7 @@ int listen_and_wait() {
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(27131);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(bridged ? INADDR_ANY : INADDR_LOOPBACK);
     if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0 ||
         ::listen(fd, 1) < 0) {
         std::cerr << "loopback: " << std::strerror(errno) << '\n';
@@ -49,6 +49,25 @@ int listen_and_wait() {
     ::shmctl(memory, IPC_RMID, nullptr);
     ::close(fd);
     return 0;
+}
+
+int connect_to_peer(const char* address) {
+    sockaddr_in peer{};
+    peer.sin_family = AF_INET;
+    peer.sin_port = htons(27131);
+    if (::inet_pton(AF_INET, address, &peer.sin_addr) != 1) {
+        return 1;
+    }
+    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        return 2;
+    }
+    const int status = ::connect(fd, reinterpret_cast<sockaddr*>(&peer), sizeof(peer));
+    if (status < 0) {
+        std::cerr << "connect bridge peer: " << std::strerror(errno) << '\n';
+    }
+    ::close(fd);
+    return status == 0 ? 0 : 3;
 }
 
 int check_pids() {
@@ -77,12 +96,15 @@ int check_pids() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "connect") {
+        return connect_to_peer(argv[2]);
+    }
     if (argc != 2) {
         return 2;
     }
     const std::string_view command = argv[1];
-    if (command == "listen") {
-        return listen_and_wait();
+    if (command == "listen" || command == "bridge-listen") {
+        return listen_and_wait(command == "bridge-listen");
     }
     if (command == "pids") {
         return check_pids();
