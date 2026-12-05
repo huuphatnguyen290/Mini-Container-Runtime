@@ -1,0 +1,38 @@
+name: NanoRuntime benchmarks
+
+on:
+  push:
+    branches: [feature/performance-verification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install benchmark dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev pkg-config busybox-static
+      - name: Build optimized runtime and bounded workload
+        run: |
+          cmake --preset release -DBUILD_TESTING=OFF -DNANO_BENCHMARKS=ON
+          cmake --build --preset release --parallel 2
+      - name: Run benchmarks in a delegated Ubuntu service
+        run: |
+          mkdir -p results
+          sudo systemd-run --wait --pipe --collect \
+            --unit="nano-verification-benchmark-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --property=Delegate=yes --property=RuntimeMaxSec=600 \
+            /bin/bash "$PWD/scripts/with-delegated-cgroup.sh" \
+            /bin/bash "$PWD/benchmarks/run.sh" "$PWD/build/release" "$PWD/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nano-runtime-benchmarks
+          path: results/*.json
+          if-no-files-found: error
