@@ -7,10 +7,12 @@
 #include <unistd.h>
 
 #include <charconv>
+#include <chrono>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace nano {
 namespace {
@@ -202,9 +204,29 @@ nlohmann::json Cgroup::stats() const {
     return result;
 }
 
+bool Cgroup::kill() const {
+    try {
+        write("cgroup.kill", "1");
+        return true;
+    } catch (const std::system_error& error) {
+        if (error.code().value() == ENOENT) {
+            return false;
+        }
+        throw;
+    }
+}
+
 void Cgroup::remove() const {
-    if (::rmdir(path_.c_str()) < 0 && errno != ENOENT) {
-        system_error("remove cgroup " + path_.string());
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 1s;
+    while (::rmdir(path_.c_str()) < 0) {
+        if (errno == ENOENT) {
+            return;
+        }
+        if (errno != EBUSY || std::chrono::steady_clock::now() >= deadline) {
+            system_error("remove cgroup " + path_.string());
+        }
+        std::this_thread::sleep_for(20ms);
     }
 }
 

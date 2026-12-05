@@ -69,6 +69,17 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         identity = run("run", "--name", "identity", "--hostname", "nano-isolated", "test", "/probe", "identity")
         assert identity.strip() == "2 nano nano-isolated", identity
         assert socket.gethostname() != "nano-isolated"
+
+        interrupted = inspect("identity")
+        state_path = Path(os.environ["NANO_STATE_DIR"]) / "containers" / interrupted["id"] / "config.json"
+        interrupted.update(status="starting", init=None, supervisor=None, cgroup_owned=True)
+        group_path = Path(interrupted["cgroup_path"])
+        group_path.mkdir()
+        state_path.write_text(json.dumps(interrupted))
+        assert inspect("identity")["status"] == "failed"
+        assert not group_path.exists()
+        assert run("start", "--attach", "identity").strip() == "2 nano nano-isolated"
+        assert inspect("identity")["cgroup_path"] != str(group_path)
         terminal = run("run", "-it", "--name", "terminal", "test", "/bin/busybox",
                        "sh", "-c", "test -t 0 && test -t 1 && echo terminal-ready")
         assert terminal.strip() == "terminal-ready", terminal
@@ -96,8 +107,24 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
         run("stop", "--time", "2", "one")
         assert wait_stopped("one")["exit_code"] == 0
         assert "terminated gracefully" in run("logs", "one")
-        run("kill", "two")
-        assert wait_stopped("two")["exit_code"] == 137
+        execution = subprocess.Popen(
+            [sys.argv[1], "exec", "two", "/bin/busybox", "sh", "-c",
+             "echo exec-running; exec /bin/busybox sleep 30"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+        )
+        try:
+            assert execution.stdout.readline().strip() == "exec-running"
+            os.killpg(execution.pid, signal.SIGSTOP)
+            run("kill", "two")
+            assert wait_stopped("two")["exit_code"] == 137
+            assert not Path(inspect("two")["cgroup_path"]).exists()
+        finally:
+            os.killpg(execution.pid, signal.SIGCONT)
+            try:
+                execution.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                execution.kill()
+                execution.communicate()
 
         run("run", "-d", "--network", "bridge", "--name", "bridge-server", "test",
             "/probe", "bridge-listen")

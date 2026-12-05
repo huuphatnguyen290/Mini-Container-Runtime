@@ -140,7 +140,7 @@ std::string namespace_label(pid_t pid, const char* type) {
     return fs::read_symlink(fs::path("/proc") / std::to_string(pid) / "ns" / type).string();
 }
 
-void wait_pidfd(int fd, int milliseconds) {
+bool wait_pidfd(int fd, int milliseconds) {
     pollfd descriptor{fd, POLLIN, 0};
     auto result = ::poll(&descriptor, 1, milliseconds);
     while (result < 0 && errno == EINTR) {
@@ -149,6 +149,7 @@ void wait_pidfd(int fd, int milliseconds) {
     if (result < 0) {
         system_error("wait for stopped container");
     }
+    return result != 0;
 }
 
 std::vector<std::string> container_environment(const RunOptions& options) {
@@ -607,6 +608,16 @@ int Containers::execute(std::string_view identifier, const std::vector<std::stri
 
 void Containers::stop(std::string_view identifier, unsigned seconds, bool force) {
     Fd pidfd;
+    fs::path config;
+    std::string generation;
+    auto force_stop = [&](const json& metadata) {
+        if (metadata.at("cgroup_owned").get<bool>() && cgroup_for(metadata).kill()) {
+            return;
+        }
+        if (pidfd) {
+            signal_process(pidfd.get(), SIGKILL);
+        }
+    };
     {
         auto lock = store_.lock();
         auto metadata = store_.lookup(identifier);
@@ -614,28 +625,46 @@ void Containers::stop(std::string_view identifier, unsigned seconds, bool force)
         if (!active(metadata)) {
             return;
         }
+        config = store_.container(metadata.at("id").get<std::string>()) / "config.json";
+        generation = metadata.at("cgroup_path").get<std::string>();
         pidfd = get_identity(metadata.at("init")).open_live();
-
-        if (pidfd) {
-            metadata["status"] = "stopping";
-            store_.save(metadata);
-            signal_process(pidfd.get(), force ? SIGKILL : SIGTERM);
+        metadata["status"] = "stopping";
+        store_.save(metadata);
+        if (force) {
+            force_stop(metadata);
+        } else if (pidfd) {
+            signal_process(pidfd.get(), SIGTERM);
         }
     }
 
-    if (pidfd) {
-        if (!force) {
-            wait_pidfd(pidfd.get(), static_cast<int>(seconds * 1000));
-            signal_process(pidfd.get(), SIGKILL);
+    if (pidfd && !force && !wait_pidfd(pidfd.get(), static_cast<int>(seconds * 1000))) {
+        auto lock = store_.lock();
+        if (fs::exists(config)) {
+            const auto current = load_json(config);
+            if (active(current) && current.at("cgroup_path") == generation) {
+                force_stop(current);
+            }
         }
+    }
+    if (pidfd) {
         wait_pidfd(pidfd.get(), 5000);
     }
-    // A foreground supervisor may be the caller of the original run command.
-    // Its metadata update signals completion even if its PID remains momentarily alive.
+
+    // Use the original activation even if a concurrent command removes or restarts it.
     for (int retry = 0; retry < 100; ++retry) {
-        auto metadata = inspect(identifier);
-        if (!active(metadata)) {
-            return;
+        {
+            auto lock = store_.lock();
+            if (!fs::exists(config)) {
+                return;
+            }
+            auto metadata = load_json(config);
+            if (metadata.at("cgroup_path") != generation) {
+                return;
+            }
+            refresh(metadata);
+            if (!active(metadata)) {
+                return;
+            }
         }
         std::this_thread::sleep_for(50ms);
     }

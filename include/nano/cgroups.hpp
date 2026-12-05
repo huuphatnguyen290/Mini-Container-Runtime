@@ -32,6 +32,7 @@ class Cgroup {
     void create(const Limits& limits) const;
     void attach(pid_t pid) const;
     nlohmann::json stats() const;
+    bool kill() const;
     void remove() const;
 
    private:
