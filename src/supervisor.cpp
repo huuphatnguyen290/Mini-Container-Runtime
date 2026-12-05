@@ -85,7 +85,7 @@ class RotatingLog {
         if (::sigprocmask(SIG_SETMASK, &empty, nullptr) != 0) {
             system_error("unblock workload signals");
         }
-        execute_workload(command, environment);
+        execute_workload(command, environment, errors.get());
     } catch (const std::exception& error) {
         try {
             write_all(errors.get(), error.what());

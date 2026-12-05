@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "nano/isolation.hpp"
+#include "nano/process.hpp"
 
 namespace nano {
 namespace {
@@ -153,7 +154,7 @@ void restrict_workload() {
 }
 
 void execute_workload(const std::vector<std::string>& command,
-                      const std::vector<std::string>& environment) {
+                      const std::vector<std::string>& environment, int startup_fd) {
     if (command.empty() || command.front().empty()) {
         throw std::invalid_argument("container requires a command");
     }
@@ -168,6 +169,7 @@ void execute_workload(const std::vector<std::string>& command,
     }
     envp.push_back(nullptr);
 
+    mark_exec_attempt(startup_fd);
     if (command.front().find('/') != std::string::npos) {
         ::execve(argv.front(), argv.data(), envp.data());
         system_error("execute " + command.front());

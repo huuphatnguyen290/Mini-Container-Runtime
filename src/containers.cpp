@@ -415,7 +415,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         }
         store_.save(metadata);
         child.start();
-        child.await_exec();
+        child.await_exec(true);
         metadata["status"] = "running";
         metadata["started_at"] = clock_stamp();
         metadata["started_boottime_ns"] = boot_time_ns();
@@ -588,7 +588,7 @@ int Containers::execute(std::string_view identifier, const std::vector<std::stri
     cgroup_for(metadata).attach(child.pid());
     const auto identity = ProcessIdentity::capture(child.pid());
     child.start();
-    child.await_exec();
+    child.await_exec(true);
     lock.close_in_child();
     if (terminal) {
         terminal->relay(identity, signals);

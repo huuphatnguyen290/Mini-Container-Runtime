@@ -117,13 +117,23 @@ void Child::start() {
     gate_.reset();
 }
 
-void Child::await_exec() {
-    const auto error = read_all(errors_.get());
+void Child::await_exec(bool require_exec_attempt) {
+    const auto result = read_all(errors_.get());
     errors_.reset();
-    if (!error.empty()) {
-        throw std::runtime_error("container startup: " + error);
+    std::string_view message(result);
+    const bool attempted = !message.empty() && message.front() == '\0';
+    if (attempted) {
+        message.remove_prefix(1);
+    }
+    if (!message.empty()) {
+        throw std::runtime_error("container startup: " + std::string(message));
+    }
+    if (require_exec_attempt && !attempted) {
+        throw std::runtime_error("container process exited before attempting exec");
     }
 }
+
+void mark_exec_attempt(int startup_fd) { write_all(startup_fd, std::string_view("\0", 1)); }
 
 int Child::wait() {
     const int code = wait_exit(pid_);

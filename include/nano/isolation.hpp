@@ -14,6 +14,6 @@ bool has_container_capabilities();
 void restrict_workload();
 void close_inherited_fds(int startup_fd);
 void execute_workload(const std::vector<std::string>& command,
-                      const std::vector<std::string>& environment);
+                      const std::vector<std::string>& environment, int startup_fd);
 
 }  // namespace nano

@@ -23,6 +23,26 @@ TEST(Process, ReportsChildStartupError) {
     EXPECT_EQ(child.wait(), 125);
 }
 
+TEST(Process, ReportsDeathBeforeTheExecAttempt) {
+    auto child = nano::Child::spawn(0, [](nano::Fd&) {
+        ::raise(SIGKILL);
+        return 0;
+    });
+    child.start();
+    EXPECT_THROW(child.await_exec(true), std::runtime_error);
+    EXPECT_EQ(child.wait(), 128 + SIGKILL);
+}
+
+TEST(Process, AcceptsACompletedExecAttemptFromAShortLivedApplication) {
+    auto child = nano::Child::spawn(0, [](nano::Fd& errors) {
+        nano::mark_exec_attempt(errors.get());
+        return 42;
+    });
+    child.start();
+    EXPECT_NO_THROW(child.await_exec(true));
+    EXPECT_EQ(child.wait(), 42);
+}
+
 TEST(Process, SignalsOnlyTheVerifiedTask) {
     auto child = nano::Child::spawn(0, [](nano::Fd&) { return 0; });
     auto identity = nano::ProcessIdentity::capture(child.pid());
