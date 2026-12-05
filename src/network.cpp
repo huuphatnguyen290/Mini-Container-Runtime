@@ -111,26 +111,22 @@ void BridgeNetwork::connect(pid_t namespace_pid) const {
         throw std::invalid_argument("invalid PID for veth attachment");
     }
     if (!owns_device(name_, alias_)) {
-        ip({"link", "add", "name", name_, "type", "bridge"});
-        try {
-            ip({"link", "set", "dev", name_, "alias", alias_});
-        } catch (...) {
-            ip_command({"link", "delete", "dev", name_});
-            throw;
-        }
+        ip({"link", "add", "name", name_, "alias", alias_, "type", "bridge"});
     }
     if (!fs::exists(device_path(name_) / "bridge")) {
         throw std::runtime_error("managed bridge path has an unexpected interface type");
     }
     ip({"link", "set", "dev", name_, "up"});
-    ip({"link", "add", "name", host_peer_, "type", "veth", "peer", "name", namespace_peer_});
+    ip({"link", "add", "name", host_peer_, "alias", peer_alias_, "type", "veth", "peer", "name",
+        namespace_peer_});
     try {
-        ip({"link", "set", "dev", host_peer_, "alias", peer_alias_});
         ip({"link", "set", "dev", host_peer_, "master", name_});
         ip({"link", "set", "dev", host_peer_, "up"});
         ip({"link", "set", "dev", namespace_peer_, "netns", std::to_string(namespace_pid)});
     } catch (...) {
-        ip_command({"link", "delete", "dev", host_peer_});
+        if (owns_device(host_peer_, peer_alias_)) {
+            ip_command({"link", "delete", "dev", host_peer_});
+        }
         throw;
     }
 }

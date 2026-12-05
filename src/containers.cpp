@@ -383,6 +383,7 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
 
         if (metadata.at("network") == "bridge") {
             bridge.emplace(store_, id);
+            bridge->cleanup();
         }
 
         Signals signals(false);
@@ -504,6 +505,13 @@ void Containers::refresh(json& metadata) {
             metadata["cgroup_owned"] = false;
         } catch (const std::exception& error) {
             metadata["cleanup_error"] = error.what();
+        }
+    }
+    if (metadata.at("network") == "bridge") {
+        try {
+            BridgeNetwork(store_, metadata.at("id").get<std::string>()).cleanup();
+        } catch (const std::exception& error) {
+            metadata["network_cleanup_error"] = error.what();
         }
     }
     metadata["status"] = "failed";

@@ -130,6 +130,8 @@ with tempfile.TemporaryDirectory(prefix="nano-integration-", dir="/var/tmp") as 
             "/probe", "bridge-listen")
         wait_log("bridge-server", "listening")
         server = inspect("bridge-server")
+        host_veth = Path("/sys/class/net") / ("nv" + server["id"][:12])
+        assert (host_veth / "ifalias").read_text().strip() == "nano-runtime:" + server["id"]
         run("run", "--network", "bridge", "--name", "bridge-client", "test",
             "/probe", "connect", server["ipv4"].split("/")[0])
         assert inspect("bridge-client")["ipv4"] != server["ipv4"]
