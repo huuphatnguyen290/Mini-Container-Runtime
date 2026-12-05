@@ -21,9 +21,10 @@ if(NANO_SANITIZERS)
     target_link_options(nano_options INTERFACE -fsanitize=${NANO_SANITIZERS})
 endif()
 
-add_library(nano_core STATIC src/common.cpp src/process.cpp)
+find_package(nlohmann_json 3.10 REQUIRED)
+add_library(nano_core STATIC src/common.cpp src/process.cpp src/doctor.cpp)
 target_include_directories(nano_core PUBLIC include)
-target_link_libraries(nano_core PUBLIC nano_options)
+target_link_libraries(nano_core PUBLIC nano_options nlohmann_json::nlohmann_json)
 
 add_executable(nano src/main.cpp)
 target_link_libraries(nano PRIVATE nano_core)
