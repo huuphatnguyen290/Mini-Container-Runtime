@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(NANO_BENCHMARKS "Build the bounded benchmark workload" OFF)
 option(NANO_INTEGRATION_TESTS "Enable privileged runtime tests in a dedicated Linux VM" OFF)
 set(NANO_SANITIZERS "" CACHE STRING "Compiler sanitizers, e.g. address,undefined")
 add_library(nano_options INTERFACE)
@@ -35,6 +36,12 @@ add_executable(nano src/main.cpp src/image_cli.cpp src/container_cli.cpp src/obs
 target_link_libraries(nano PRIVATE nano_core)
 target_compile_definitions(nano PRIVATE NANO_VERSION="${PROJECT_VERSION}")
 install(TARGETS nano RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(NANO_BENCHMARKS)
+    add_executable(nano_bench_workload benchmarks/workload.cpp)
+    target_link_libraries(nano_bench_workload PRIVATE nano_options)
+    target_link_options(nano_bench_workload PRIVATE -static)
+endif()
 
 if(BUILD_TESTING)
     find_package(GTest REQUIRED)
