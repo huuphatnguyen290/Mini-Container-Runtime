@@ -2,16 +2,17 @@
 
 #include <archive.h>
 #include <archive_entry.h>
-#include <array>
 #include <fcntl.h>
-#include <memory>
-#include <nlohmann/json.hpp>
 #include <openssl/evp.h>
-#include <set>
-#include <stdexcept>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
+
+#include <array>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <set>
+#include <stdexcept>
 
 namespace nano {
 namespace {
@@ -20,7 +21,7 @@ constexpr std::uint64_t archive_limit = 4ULL * 1024 * 1024 * 1024;
 constexpr std::uint64_t expanded_limit = 16ULL * 1024 * 1024 * 1024;
 
 class Stage {
-  public:
+   public:
     explicit Stage(const fs::path& base) : path(base / random_id()) {
         if (::mkdir(path.c_str(), 0700) != 0) {
             system_error("create image staging directory");
@@ -53,7 +54,7 @@ std::pair<std::string, std::uint64_t> copy_archive(const fs::path& path, int out
         throw std::invalid_argument("image archive must be a regular file");
     }
     const std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> digest(EVP_MD_CTX_new(),
-                                                                        EVP_MD_CTX_free);
+                                                                         EVP_MD_CTX_free);
     if (!digest || EVP_DigestInit_ex(digest.get(), EVP_sha256(), nullptr) != 1) {
         throw std::runtime_error("initialize archive SHA-256");
     }
@@ -134,7 +135,7 @@ void require_archive(int result, archive* reader) {
 
 void extract(int input, const fs::path& root) {
     const std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(),
-                                                                       archive_read_free);
+                                                                        archive_read_free);
     if (!reader) {
         throw std::runtime_error("allocate archive reader");
     }
@@ -166,13 +167,15 @@ void extract(int input, const fs::path& root) {
         if (const char* hardlink = archive_entry_hardlink(entry)) {
             const auto source = archive_path(hardlink);
             check_ancestors(root, source, false);
-            if (source.empty() || fs::symlink_status(root / source).type() != fs::file_type::regular) {
+            if (source.empty() ||
+                fs::symlink_status(root / source).type() != fs::file_type::regular) {
                 throw std::runtime_error("hard link target must be an extracted regular file");
             }
             fs::create_hard_link(root / source, target);
         } else if (type == AE_IFDIR) {
             if (::mkdir(target.c_str(), 0755) != 0 &&
-                (errno != EEXIST || fs::symlink_status(target).type() != fs::file_type::directory)) {
+                (errno != EEXIST ||
+                 fs::symlink_status(target).type() != fs::file_type::directory)) {
                 system_error("create archive directory " + target.string());
             }
         } else if (type == AE_IFREG) {
@@ -271,12 +274,14 @@ nlohmann::json import_image(const StateStore& store, std::string name,
     }
     std::array<unsigned char, EVP_MAX_MD_SIZE> image_id{};
     std::size_t digest_size = 0;
-    if (EVP_Q_digest(nullptr, "SHA256", nullptr, sequence.data(), sequence.size(),
-                     image_id.data(), &digest_size) != 1) {
+    if (EVP_Q_digest(nullptr, "SHA256", nullptr, sequence.data(), sequence.size(), image_id.data(),
+                     &digest_size) != 1) {
         throw std::runtime_error("hash layer list");
     }
-    nlohmann::json manifest{{"name", name}, {"id", "sha256:" + hex(image_id.data(), digest_size)},
-                            {"layers", layers}, {"imported_on", clock_stamp()},
+    nlohmann::json manifest{{"name", name},
+                            {"id", "sha256:" + hex(image_id.data(), digest_size)},
+                            {"layers", layers},
+                            {"imported_on", clock_stamp()},
                             {"architecture", host.machine},
                             {"config", {{"cwd", "/"}, {"entrypoint", {"/bin/sh"}}}}};
     atomic_json(manifest_path, manifest);
@@ -327,10 +332,14 @@ nlohmann::json storage_usage(const StateStore& store) {
             }
         }
     }
-    return {{"images", images.size()}, {"containers", containers.size()},
-            {"shared_layers", shared.size()}, {"image_bytes", allocated_bytes(store.root() / "images")},
-            {"layer_bytes", allocated_bytes(store.root() / "layers")}, {"writable_bytes", writable},
-            {"log_bytes", logs}, {"reclaimable_layer_bytes", collect_layers(store, false)},
+    return {{"images", images.size()},
+            {"containers", containers.size()},
+            {"shared_layers", shared.size()},
+            {"image_bytes", allocated_bytes(store.root() / "images")},
+            {"layer_bytes", allocated_bytes(store.root() / "layers")},
+            {"writable_bytes", writable},
+            {"log_bytes", logs},
+            {"reclaimable_layer_bytes", collect_layers(store, false)},
             {"avoided_duplicate_layer_bytes", independent_layers}};
 }
 

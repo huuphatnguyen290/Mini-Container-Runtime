@@ -1,10 +1,6 @@
-#include "nano/isolation.hpp"
-
-#include <climits>
 #include <grp.h>
 #include <linux/capability.h>
 #include <linux/securebits.h>
-#include <memory>
 #include <sched.h>
 #include <seccomp.h>
 #include <sys/ioctl.h>
@@ -12,6 +8,11 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+
+#include <climits>
+#include <memory>
+
+#include "nano/isolation.hpp"
 
 namespace nano {
 namespace {
@@ -30,18 +31,45 @@ void add_syscall_rule(scmp_filter_ctx filter, const char* name, std::uint32_t ac
 }
 
 void filter_syscalls() {
-    const std::unique_ptr<std::remove_pointer_t<scmp_filter_ctx>, decltype(&seccomp_release)> filter(
-        seccomp_init(SCMP_ACT_ALLOW), seccomp_release);
+    const std::unique_ptr<std::remove_pointer_t<scmp_filter_ctx>, decltype(&seccomp_release)>
+        filter(seccomp_init(SCMP_ACT_ALLOW), seccomp_release);
     if (!filter) {
         system_error("initialize seccomp");
     }
-    for (const char* syscall : {
-             "mount", "umount2", "pivot_root", "move_mount", "open_tree", "fsopen", "fsconfig",
-             "fsmount", "fspick", "mount_setattr", "setns", "unshare", "ptrace", "process_vm_readv",
-             "process_vm_writev", "pidfd_getfd", "bpf", "perf_event_open", "userfaultfd",
-             "open_by_handle_at", "keyctl", "add_key", "request_key", "io_uring_setup",
-             "io_uring_enter", "io_uring_register", "reboot", "kexec_load", "kexec_file_load",
-             "init_module", "finit_module", "delete_module", "swapon", "swapoff"}) {
+    for (const char* syscall : {"mount",
+                                "umount2",
+                                "pivot_root",
+                                "move_mount",
+                                "open_tree",
+                                "fsopen",
+                                "fsconfig",
+                                "fsmount",
+                                "fspick",
+                                "mount_setattr",
+                                "setns",
+                                "unshare",
+                                "ptrace",
+                                "process_vm_readv",
+                                "process_vm_writev",
+                                "pidfd_getfd",
+                                "bpf",
+                                "perf_event_open",
+                                "userfaultfd",
+                                "open_by_handle_at",
+                                "keyctl",
+                                "add_key",
+                                "request_key",
+                                "io_uring_setup",
+                                "io_uring_enter",
+                                "io_uring_register",
+                                "reboot",
+                                "kexec_load",
+                                "kexec_file_load",
+                                "init_module",
+                                "finit_module",
+                                "delete_module",
+                                "swapon",
+                                "swapoff"}) {
         add_syscall_rule(filter.get(), syscall, SCMP_ACT_ERRNO(EPERM));
     }
     add_syscall_rule(filter.get(), "clone3", SCMP_ACT_ERRNO(ENOSYS));
@@ -85,14 +113,13 @@ void restrict_workload() {
     if (::setgroups(0, nullptr) != 0) {
         system_error("clear supplementary groups");
     }
-    for (int capability = 0; ::prctl(PR_CAPBSET_READ, capability, 0L, 0L, 0L) >= 0;
-         ++capability) {
+    for (int capability = 0; ::prctl(PR_CAPBSET_READ, capability, 0L, 0L, 0L) >= 0; ++capability) {
         if (::prctl(PR_CAPBSET_DROP, capability, 0L, 0L, 0L) != 0) {
             system_error("drop capability from bounding set");
         }
     }
-    constexpr unsigned security = SECBIT_NOROOT | SECBIT_NOROOT_LOCKED |
-                                  SECBIT_NO_SETUID_FIXUP | SECBIT_NO_SETUID_FIXUP_LOCKED;
+    constexpr unsigned security = SECBIT_NOROOT | SECBIT_NOROOT_LOCKED | SECBIT_NO_SETUID_FIXUP |
+                                  SECBIT_NO_SETUID_FIXUP_LOCKED;
     if (::prctl(PR_SET_SECUREBITS, security, 0L, 0L, 0L) != 0 ||
         ::prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0L, 0L, 0L) != 0 ||
         ::prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0 ||
@@ -129,8 +156,8 @@ void execute_workload(const std::vector<std::string>& command,
     }
     // Search inside the new root using a fixed path. Never use the host environment.
     bool denied = false;
-    for (const auto* path : {"/usr/local/sbin/", "/usr/local/bin/", "/usr/sbin/", "/usr/bin/",
-                             "/sbin/", "/bin/"}) {
+    for (const auto* path :
+         {"/usr/local/sbin/", "/usr/local/bin/", "/usr/sbin/", "/usr/bin/", "/sbin/", "/bin/"}) {
         const auto executable = path + command.front();
         ::execve(executable.c_str(), argv.data(), envp.data());
         if (errno != ENOENT && errno != ENOTDIR && errno != EACCES) {

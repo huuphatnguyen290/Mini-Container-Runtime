@@ -1,18 +1,19 @@
 #include "nano/terminal.hpp"
 
-#include <array>
-#include <cstdlib>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
+#include <array>
+#include <cstdlib>
+
 namespace nano {
 namespace {
 
 class RawInput {
-  public:
+   public:
     RawInput() {
         if (::isatty(STDIN_FILENO)) {
             if (::tcgetattr(STDIN_FILENO, &original_) < 0) {
@@ -33,7 +34,7 @@ class RawInput {
         }
     }
 
-  private:
+   private:
     termios original_{};
     bool active_ = false;
 };

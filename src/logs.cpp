@@ -1,13 +1,14 @@
-#include "nano/containers.hpp"
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <array>
 #include <chrono>
-#include <fcntl.h>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <sys/stat.h>
 #include <thread>
-#include <unistd.h>
+
+#include "nano/containers.hpp"
 
 namespace nano {
 namespace {

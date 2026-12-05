@@ -1,13 +1,13 @@
 #pragma once
 
-#include "nano/process.hpp"
-
 #include <signal.h>
+
+#include "nano/process.hpp"
 
 namespace nano {
 
 class Signals {
-  public:
+   public:
     explicit Signals(bool namespace_init);
     ~Signals();
     Signals(const Signals&) = delete;
@@ -16,7 +16,7 @@ class Signals {
     int receive() const;
     void restore() const;
 
-  private:
+   private:
     sigset_t old_{};
     Fd fd_;
 };
@@ -25,7 +25,7 @@ int supervise_workload(Fd& errors, const std::vector<std::string>& command,
                        const std::vector<std::string>& environment);
 int supervise_exec(Fd& errors, const std::vector<std::string>& command,
                    const std::vector<std::string>& environment);
-void monitor_workload(const ProcessIdentity& identity, int output,
-                      const fs::path& log_file, const Signals* signals);
+void monitor_workload(const ProcessIdentity& identity, int output, const fs::path& log_file,
+                      const Signals* signals);
 
 }  // namespace nano

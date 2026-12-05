@@ -1,13 +1,13 @@
 #include "nano/state.hpp"
 
 #include <fcntl.h>
-#include <nlohmann/json.hpp>
-#include <stdexcept>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <nlohmann/json.hpp>
 #include <set>
+#include <stdexcept>
 
 namespace nano {
 namespace {
@@ -17,11 +17,11 @@ void verify_directory(const fs::path& path, bool private_directory) {
     if (::lstat(path.c_str(), &metadata) == -1) {
         system_error("inspect state path " + path.string());
     }
-    const bool trusted_owner = metadata.st_uid == ::geteuid() ||
-                               (!private_directory && metadata.st_uid == 0);
+    const bool trusted_owner =
+        metadata.st_uid == ::geteuid() || (!private_directory && metadata.st_uid == 0);
     const bool writable_by_others = (metadata.st_mode & 0022) != 0;
-    const bool sticky_root = !private_directory && metadata.st_uid == 0 &&
-                             (metadata.st_mode & S_ISVTX) != 0;
+    const bool sticky_root =
+        !private_directory && metadata.st_uid == 0 && (metadata.st_mode & S_ISVTX) != 0;
     if (!S_ISDIR(metadata.st_mode) || !trusted_owner || (writable_by_others && !sticky_root) ||
         (private_directory && (metadata.st_mode & 0077) != 0)) {
         throw std::runtime_error("unsafe state directory " + path.string() +
@@ -48,8 +48,7 @@ void sync_fd(int fd) {
     }
 }
 
-std::uint64_t count_blocks(const fs::path& path,
-                           std::set<std::pair<dev_t, ino_t>>& counted) {
+std::uint64_t count_blocks(const fs::path& path, std::set<std::pair<dev_t, ino_t>>& counted) {
     struct stat metadata {};
     if (::lstat(path.c_str(), &metadata) == -1) {
         if (errno == ENOENT) {
@@ -196,9 +195,7 @@ void atomic_json(const fs::path& path, const nlohmann::json& data) {
     }
 }
 
-nlohmann::json load_json(const fs::path& path) {
-    return nlohmann::json::parse(read_text(path));
-}
+nlohmann::json load_json(const fs::path& path) { return nlohmann::json::parse(read_text(path)); }
 
 std::uint64_t allocated_bytes(const fs::path& path) {
     std::set<std::pair<dev_t, ino_t>> counted;

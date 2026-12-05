@@ -1,23 +1,24 @@
 #include "nano/containers.hpp"
 
-#include "nano/isolation.hpp"
-#include "nano/supervisor.hpp"
-#include "nano/terminal.hpp"
+#include <fcntl.h>
+#include <poll.h>
+#include <sched.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <fcntl.h>
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <poll.h>
-#include <sched.h>
 #include <stdexcept>
-#include <sys/socket.h>
-#include <sys/stat.h>
 #include <thread>
-#include <unistd.h>
+
+#include "nano/isolation.hpp"
+#include "nano/supervisor.hpp"
+#include "nano/terminal.hpp"
 
 namespace nano {
 namespace {
@@ -26,7 +27,8 @@ using nlohmann::json;
 using namespace std::chrono_literals;
 
 json process_value(const ProcessIdentity& identity) {
-    return {{"pid", identity.pid}, {"boot_id", identity.boot_id}, {"start_time", identity.start_time}};
+    return {
+        {"pid", identity.pid}, {"boot_id", identity.boot_id}, {"start_time", identity.start_time}};
 }
 
 ProcessIdentity get_identity(const json& value) {
@@ -63,7 +65,8 @@ void validate_standard_fds() {
             system_error("inspect standard descriptor");
         }
         if (S_ISDIR(metadata.st_mode)) {
-            throw std::invalid_argument("a directory cannot be used as a container standard stream");
+            throw std::invalid_argument(
+                "a directory cannot be used as a container standard stream");
         }
     }
 }
@@ -77,7 +80,8 @@ void duplicate_stdio(int fd, int target) {
 void notify_parent(Fd& channel, const std::string& result) noexcept {
     if (channel) {
         const auto text = std::string_view(result).substr(0, 4096);
-        while (::send(channel.get(), text.data(), text.size(), MSG_NOSIGNAL) < 0 && errno == EINTR) {
+        while (::send(channel.get(), text.data(), text.size(), MSG_NOSIGNAL) < 0 &&
+               errno == EINTR) {
         }
         channel.reset();
     }
@@ -99,18 +103,21 @@ void wait_pidfd(int fd, int milliseconds) {
 }
 
 std::vector<std::string> container_environment(const RunOptions& options) {
-    std::vector<std::string> values{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-                                    "HOME=/root", "LANG=C"};
+    std::vector<std::string> values{
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root",
+        "LANG=C"};
     for (const auto& entry : options.environment) {
         const auto equal = entry.find('=');
         const auto name = std::string_view(entry).substr(0, equal);
         if (equal == std::string::npos || name.empty() ||
-            name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") !=
-                name.npos || (name.front() >= '0' && name.front() <= '9')) {
+            name.find_first_not_of(
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != name.npos ||
+            (name.front() >= '0' && name.front() <= '9')) {
             throw std::invalid_argument("environment option must use NAME=VALUE");
         }
         auto existing = std::ranges::find_if(values, [&](const std::string& value) {
-            return value.starts_with(name) && value.size() > name.size() && value[name.size()] == '=';
+            return value.starts_with(name) && value.size() > name.size() &&
+                   value[name.size()] == '=';
         });
         if (existing == values.end()) {
             values.push_back(entry);
@@ -125,7 +132,8 @@ std::vector<std::string> container_environment(const RunOptions& options) {
 
 int Containers::run(const RunOptions& options) {
     if (::geteuid() != 0) {
-        throw std::runtime_error("container execution requires root in a dedicated Linux environment");
+        throw std::runtime_error(
+            "container execution requires root in a dedicated Linux environment");
     }
     if (!options.cwd.is_absolute()) {
         throw std::invalid_argument("container working directory must be absolute");
@@ -179,9 +187,10 @@ int Containers::run(const RunOptions& options) {
                   {"cgroup_parent", parent.string()},
                   {"cgroup_path", group.path().string()},
                   {"cgroup_owned", false},
-                  {"filesystem", {{"upper", (container / "upper").string()},
-                                   {"work", (container / "work").string()},
-                                   {"merged", (container / "merged").string()}}},
+                  {"filesystem",
+                   {{"upper", (container / "upper").string()},
+                    {"work", (container / "work").string()},
+                    {"merged", (container / "merged").string()}}},
                   {"init", nullptr},
                   {"supervisor", nullptr},
                   {"exit_code", nullptr}};
@@ -260,8 +269,9 @@ int Containers::launch(json metadata, bool detached, DirectoryLock lock) {
         system_error("read supervisor startup status");
     }
     wait_exit(child);
-    throw std::runtime_error(size == 0 ? "detached supervisor exited during startup"
-                                       : std::string(response.data(), static_cast<std::size_t>(size)));
+    throw std::runtime_error(size == 0
+                                 ? "detached supervisor exited during startup"
+                                 : std::string(response.data(), static_cast<std::size_t>(size)));
 }
 
 int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& notify) {
@@ -293,7 +303,8 @@ int Containers::supervise(json metadata, bool detached, DirectoryLock lock, Fd& 
         metadata["init"] = nullptr;
         metadata["exit_code"] = nullptr;
         metadata["status"] = "starting";
-        for (const char* previous : {"started_at", "exited_at", "final_stats", "error", "metrics_error", "cleanup_error", "namespaces"}) {
+        for (const char* previous : {"started_at", "exited_at", "final_stats", "error",
+                                     "metrics_error", "cleanup_error", "namespaces"}) {
             metadata.erase(previous);
         }
         store_.save(metadata);
@@ -441,9 +452,8 @@ std::vector<json> Containers::list(bool all) {
     if (!all) {
         std::erase_if(containers, [](const auto& metadata) { return !active(metadata); });
     }
-    std::ranges::sort(containers, [](const auto& a, const auto& b) {
-        return a.at("name") < b.at("name");
-    });
+    std::ranges::sort(containers,
+                      [](const auto& a, const auto& b) { return a.at("name") < b.at("name"); });
     return containers;
 }
 
@@ -478,8 +488,8 @@ int Containers::execute(std::string_view identifier, const std::vector<std::stri
     auto child = Child::spawn(0, [&](Fd& errors) {
         // A single setns on the pidfd ties namespace entry to the verified task.
         // If the PID was recycled while opening root, this pidfd no longer permits entry.
-        constexpr int namespaces =
-            CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWCGROUP;
+        constexpr int namespaces = CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWUTS |
+                                   CLONE_NEWIPC | CLONE_NEWCGROUP;
         if (::setns(active_init.get(), namespaces) != 0) {
             system_error("join container namespaces");
         }

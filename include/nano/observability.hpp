@@ -1,8 +1,8 @@
 #pragma once
 
-#include "nano/containers.hpp"
-
 #include <span>
+
+#include "nano/containers.hpp"
 
 namespace nano {
 

@@ -1,13 +1,15 @@
 #include "nano/isolation.hpp"
-#include "nano/process.hpp"
 
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <sched.h>
 #include <sys/prctl.h>
 
+#include "nano/process.hpp"
+
 TEST(Isolation, RequestsIndependentProcessMountAndNetworkNamespaces) {
-    constexpr int expected = CLONE_NEWPID | CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS;
+    constexpr int expected =
+        CLONE_NEWPID | CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS;
     EXPECT_EQ(nano::container_namespaces(), expected);
 }
 

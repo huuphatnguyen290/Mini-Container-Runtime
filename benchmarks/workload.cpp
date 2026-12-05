@@ -1,3 +1,5 @@
+#include <unistd.h>
+
 #include <chrono>
 #include <cstdint>
 #include <iostream>
@@ -6,7 +8,6 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-#include <unistd.h>
 
 namespace {
 

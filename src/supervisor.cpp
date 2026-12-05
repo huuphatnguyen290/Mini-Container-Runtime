@@ -1,17 +1,18 @@
 #include "nano/supervisor.hpp"
 
-#include "nano/isolation.hpp"
-
-#include <array>
 #include <fcntl.h>
-#include <iostream>
 #include <poll.h>
-#include <stdexcept>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <array>
+#include <iostream>
+#include <stdexcept>
 #include <vector>
+
+#include "nano/isolation.hpp"
 
 namespace nano {
 namespace {
@@ -21,7 +22,7 @@ constexpr std::array forwarded{SIGTERM, SIGINT, SIGQUIT, SIGHUP, SIGUSR1, SIGUSR
 void handle_init_signal(int) {}
 
 class RotatingLog {
-  public:
+   public:
     explicit RotatingLog(fs::path path) : path_(std::move(path)) {
         if (!path_.empty()) {
             open();
@@ -51,7 +52,7 @@ class RotatingLog {
         size_ += stamped.size();
     }
 
-  private:
+   private:
     void open() {
         file_ = open_fd(path_, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
         struct stat metadata {};
@@ -214,11 +215,12 @@ int supervise_exec(Fd& errors, const std::vector<std::string>& command,
     }
 }
 
-void monitor_workload(const ProcessIdentity& identity, int output,
-                      const fs::path& log_file, const Signals* signals) {
+void monitor_workload(const ProcessIdentity& identity, int output, const fs::path& log_file,
+                      const Signals* signals) {
     auto pidfd = identity.open_live();
     RotatingLog log(output < 0 ? fs::path{} : log_file);
-    pollfd descriptors[]{{pidfd.get(), POLLIN, 0}, {output, POLLIN, 0},
+    pollfd descriptors[]{{pidfd.get(), POLLIN, 0},
+                         {output, POLLIN, 0},
                          {signals ? signals->descriptor() : -1, POLLIN, 0}};
     while (descriptors[0].fd >= 0 || descriptors[1].fd >= 0) {
         const int events = ::poll(descriptors, 3, -1);

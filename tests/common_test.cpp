@@ -1,7 +1,7 @@
 #include "nano/common.hpp"
 
-#include <gtest/gtest.h>
 #include <fcntl.h>
+#include <gtest/gtest.h>
 
 TEST(Names, RejectPathsAndEmptyNames) {
     EXPECT_TRUE(nano::valid_name("worker-01"));

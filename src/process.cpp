@@ -1,18 +1,19 @@
 #include "nano/process.hpp"
 
-#include <array>
-#include <csignal>
-#include <cstddef>
 #include <fcntl.h>
-#include <fstream>
 #include <poll.h>
 #include <sched.h>
-#include <sstream>
-#include <stdexcept>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <array>
+#include <csignal>
+#include <cstddef>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace nano {
@@ -97,8 +98,8 @@ Child Child::spawn(int namespace_flags, ChildMain main) {
     launch.write_errors = Fd(errors[1]);
 
     std::vector<std::max_align_t> stack((1024 * 1024) / sizeof(std::max_align_t));
-    const auto pid = ::clone(child_entry, stack.data() + stack.size(),
-                             namespace_flags | SIGCHLD, &launch);
+    const auto pid =
+        ::clone(child_entry, stack.data() + stack.size(), namespace_flags | SIGCHLD, &launch);
     if (pid < 0) {
         system_error("clone");
     }

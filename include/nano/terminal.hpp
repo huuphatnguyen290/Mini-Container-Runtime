@@ -5,13 +5,13 @@
 namespace nano {
 
 class Terminal {
-  public:
+   public:
     Terminal();
     void attach();
     void close_slave() noexcept { slave_.reset(); }
     void relay(const ProcessIdentity& process, const Signals& signals);
 
-  private:
+   private:
     Fd master_;
     Fd slave_;
     void resize() const;

@@ -1,15 +1,16 @@
 #include "nano/cgroups.hpp"
 
-#include <charconv>
 #include <fcntl.h>
-#include <limits>
 #include <linux/magic.h>
-#include <nlohmann/json.hpp>
-#include <sstream>
-#include <stdexcept>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <unistd.h>
+
+#include <charconv>
+#include <limits>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <stdexcept>
 
 namespace nano {
 namespace {
@@ -91,15 +92,18 @@ std::uint64_t parse_cpu_quota(std::string_view input) {
 unsigned parse_number(std::string_view input, unsigned minimum, unsigned maximum) {
     const auto number = parse_unsigned(input);
     if (number < minimum || number > maximum) {
-        throw std::invalid_argument("number must be between " + std::to_string(minimum) +
-                                    " and " + std::to_string(maximum));
+        throw std::invalid_argument("number must be between " + std::to_string(minimum) + " and " +
+                                    std::to_string(maximum));
     }
     return static_cast<unsigned>(number);
 }
 
 void to_json(nlohmann::json& value, const Limits& limits) {
-    value = {{"memory", limits.memory}, {"swap", limits.swap}, {"cpu_quota", limits.cpu_quota},
-             {"cpu_weight", limits.cpu_weight}, {"pids", limits.pids}};
+    value = {{"memory", limits.memory},
+             {"swap", limits.swap},
+             {"cpu_quota", limits.cpu_quota},
+             {"cpu_weight", limits.cpu_weight},
+             {"pids", limits.pids}};
     if (limits.memory_high) {
         value["memory_high"] = *limits.memory_high;
     }

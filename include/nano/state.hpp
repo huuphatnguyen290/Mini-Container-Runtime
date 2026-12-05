@@ -1,23 +1,23 @@
 #pragma once
 
-#include "nano/common.hpp"
-
 #include <nlohmann/json_fwd.hpp>
 #include <vector>
+
+#include "nano/common.hpp"
 
 namespace nano {
 
 class DirectoryLock {
-  public:
+   public:
     explicit DirectoryLock(const fs::path& path);
     void close_in_child() noexcept { fd_.reset(); }
 
-  private:
+   private:
     Fd fd_;
 };
 
 class StateStore {
-  public:
+   public:
     explicit StateStore(fs::path root);
     static StateStore configured();
 
@@ -31,7 +31,7 @@ class StateStore {
     nlohmann::json lookup(std::string_view identifier) const;
     void save(const nlohmann::json& metadata) const;
 
-  private:
+   private:
     fs::path root_;
 };
 

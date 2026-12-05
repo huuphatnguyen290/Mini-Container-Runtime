@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 }
 
 class Fd {
-  public:
+   public:
     explicit Fd(int value = -1) noexcept : value_(value) {}
     ~Fd();
     Fd(const Fd&) = delete;
@@ -28,7 +28,7 @@ class Fd {
     int release() noexcept { return std::exchange(value_, -1); }
     void reset() noexcept;
 
-  private:
+   private:
     int value_;
 };
 

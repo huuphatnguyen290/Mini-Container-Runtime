@@ -46,19 +46,21 @@ json sample(Containers& runtime, const json& container, std::map<std::string, Sa
     const auto cpu_us = metrics.at("cpu").at("usage_usec").get<std::uint64_t>();
     const auto now = std::chrono::steady_clock::now();
     metrics["cpu_percent"] = nullptr;
-    if (const auto earlier = history.find(id); earlier != history.end() &&
-        cpu_us >= earlier->second.cpu_us) {
-        const auto elapsed = std::chrono::duration<double, std::micro>(now - earlier->second.time).count();
+    if (const auto earlier = history.find(id);
+        earlier != history.end() && cpu_us >= earlier->second.cpu_us) {
+        const auto elapsed =
+            std::chrono::duration<double, std::micro>(now - earlier->second.time).count();
         if (elapsed > 0.0) {
-            metrics["cpu_percent"] = 100.0 * static_cast<double>(cpu_us - earlier->second.cpu_us) / elapsed;
+            metrics["cpu_percent"] =
+                100.0 * static_cast<double>(cpu_us - earlier->second.cpu_us) / elapsed;
         }
     }
     history.insert_or_assign(id, Sample{cpu_us, now});
     metrics["id"] = id;
     metrics["name"] = container.at("name");
     metrics["status"] = container.at("status");
-    metrics["upper_allocated_bytes"] = allocated_bytes(
-        container.at("filesystem").at("upper").get<std::string>());
+    metrics["upper_allocated_bytes"] =
+        allocated_bytes(container.at("filesystem").at("upper").get<std::string>());
     if (container.contains("started_at")) {
         metrics["started_at"] = container.at("started_at");
     }
@@ -72,9 +74,9 @@ void print_row(const json& metrics) {
     } else {
         std::cout << std::fixed << std::setprecision(1) << metrics.at("cpu_percent").get<double>();
     }
-    std::cout << '\t' << metrics.at("memory_current") << " / " << metrics.at("memory_max")
-              << '\t' << metrics.at("pids_current") << '\t'
-              << metrics.at("cpu").value("nr_throttled", 0ULL) << '\n';
+    std::cout << '\t' << metrics.at("memory_current") << " / " << metrics.at("memory_max") << '\t'
+              << metrics.at("pids_current") << '\t' << metrics.at("cpu").value("nr_throttled", 0ULL)
+              << '\n';
 }
 
 int display_stats(Containers& runtime, std::span<char*> args) {
@@ -95,7 +97,8 @@ int display_stats(Containers& runtime, std::span<char*> args) {
     }
     std::map<std::string, Sample> history;
     while (true) {
-        const auto containers = name.empty() ? runtime.list(false) : std::vector{runtime.inspect(name)};
+        const auto containers =
+            name.empty() ? runtime.list(false) : std::vector{runtime.inspect(name)};
         auto rows = json::array();
         if (!json_output) {
             std::cout << "CONTAINER\tCPU %\tMEMORY BYTES\tPIDS\tTHROTTLED PERIODS\n";

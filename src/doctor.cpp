@@ -1,23 +1,24 @@
 #include "nano/doctor.hpp"
 
-#include "nano/common.hpp"
-#include "nano/process.hpp"
-
-#include <array>
-#include <fstream>
-#include <iomanip>
-#include <iostream>
 #include <linux/capability.h>
 #include <linux/magic.h>
-#include <nlohmann/json.hpp>
 #include <sched.h>
-#include <sstream>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/statfs.h>
 #include <sys/statvfs.h>
 #include <sys/utsname.h>
 #include <unistd.h>
+
+#include <array>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <sstream>
+
+#include "nano/common.hpp"
+#include "nano/process.hpp"
 
 namespace nano {
 namespace {
@@ -64,10 +65,12 @@ int doctor(bool json) {
     nlohmann::ordered_json checks;
     checks["Linux kernel"] = kernel.release;
     bool namespaces = true;
-    for (const auto& [name, flag] : std::array<std::pair<const char*, int>, 5>{{
-             {"PID namespaces", CLONE_NEWPID}, {"Mount namespaces", CLONE_NEWNS},
-             {"Network namespaces", CLONE_NEWNET}, {"UTS namespaces", CLONE_NEWUTS},
-             {"IPC namespaces", CLONE_NEWIPC}}}) {
+    for (const auto& [name, flag] :
+         std::array<std::pair<const char*, int>, 5>{{{"PID namespaces", CLONE_NEWPID},
+                                                     {"Mount namespaces", CLONE_NEWNS},
+                                                     {"Network namespaces", CLONE_NEWNET},
+                                                     {"UTS namespaces", CLONE_NEWUTS},
+                                                     {"IPC namespaces", CLONE_NEWIPC}}}) {
         const int result = probe_namespace(flag);
         checks[name] = status_word(result);
         namespaces = namespaces && result == 0;
@@ -114,8 +117,8 @@ int doctor(bool json) {
     const bool suitable = storage_known && storage_fs.f_type != NFS_SUPER_MAGIC &&
                           storage_fs.f_type != MSDOS_SUPER_MAGIC;
     checks["Storage probe"] = probe.string();
-    checks["Storage filesystem"] = suitable ? "Requires OverlayFS mount verification"
-                                            : "Unavailable or incompatible";
+    checks["Storage filesystem"] =
+        suitable ? "Requires OverlayFS mount verification" : "Unavailable or incompatible";
     checks["Disk bytes available"] = size_known
                                          ? nlohmann::json(1ULL * space.f_bavail * space.f_frsize)
                                          : nlohmann::json(nullptr);

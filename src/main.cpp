@@ -1,15 +1,16 @@
-#include "nano/container_cli.hpp"
-#include "nano/doctor.hpp"
-#include "nano/image_cli.hpp"
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <csignal>
 #include <exception>
-#include <fcntl.h>
-#include <unistd.h>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+
+#include "nano/container_cli.hpp"
+#include "nano/doctor.hpp"
+#include "nano/image_cli.hpp"
 
 int main(int argc, char** argv) {
     std::signal(SIGCHLD, SIG_DFL);

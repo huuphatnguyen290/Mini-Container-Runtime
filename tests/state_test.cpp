@@ -1,14 +1,16 @@
 #include "nano/state.hpp"
 
 #include <gtest/gtest.h>
-#include <nlohmann/json.hpp>
 #include <unistd.h>
+
+#include <nlohmann/json.hpp>
 
 namespace {
 
 class StateTest : public testing::Test {
-  protected:
-    const nano::fs::path path = nano::fs::temp_directory_path() / ("nano-test-" + nano::random_id());
+   protected:
+    const nano::fs::path path =
+        nano::fs::temp_directory_path() / ("nano-test-" + nano::random_id());
     void TearDown() override { nano::fs::remove_all(path); }
 };
 

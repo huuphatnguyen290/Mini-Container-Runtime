@@ -1,11 +1,11 @@
 #include "nano/container_cli.hpp"
 
-#include "nano/containers.hpp"
-#include "nano/observability.hpp"
-
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+
+#include "nano/containers.hpp"
+#include "nano/observability.hpp"
 
 namespace nano {
 namespace {
@@ -34,7 +34,8 @@ RunOptions run_options(std::span<char*> arguments) {
             flags = false;
         } else if (argument == "--detach" || argument == "-d") {
             result.detached = true;
-        } else if (argument == "--tty" || argument == "-t" || argument == "-it" || argument == "-ti") {
+        } else if (argument == "--tty" || argument == "-t" || argument == "-it" ||
+                   argument == "-ti") {
             result.terminal = true;
         } else if (argument == "--interactive" || argument == "-i") {
             // Foreground workloads already inherit stdin.
@@ -127,10 +128,9 @@ int container_command(std::span<char*> arguments) {
     }
     if (command == "exec") {
         bool terminal = false;
-        if (!arguments.empty() &&
-            (arguments.front() == std::string_view("-it") ||
-             arguments.front() == std::string_view("-t") ||
-             arguments.front() == std::string_view("--tty"))) {
+        if (!arguments.empty() && (arguments.front() == std::string_view("-it") ||
+                                   arguments.front() == std::string_view("-t") ||
+                                   arguments.front() == std::string_view("--tty"))) {
             terminal = true;
             arguments = arguments.subspan(1);
         }

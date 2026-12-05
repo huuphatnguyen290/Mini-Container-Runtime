@@ -9,6 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-18 clang-tidy-18 ninja-build libarchive-dev libssl-dev libseccomp-dev nlohmann-json3-dev pkg-config
+      - name: Check C++ formatting
+        run: git ls-files -z -- '*.cpp' '*.hpp' | xargs -0 clang-format-18 --dry-run --Werror
+      - name: Analyze runtime sources
+        run: |
+          cmake --preset debug -DBUILD_TESTING=OFF
+          find src -name '*.cpp' -print0 | xargs -0 -n 1 clang-tidy-18 -p build/debug
   test:
     name: ${{ matrix.preset }}
     runs-on: ubuntu-24.04

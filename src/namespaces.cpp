@@ -1,10 +1,10 @@
-#include "nano/isolation.hpp"
-
 #include <linux/if.h>
 #include <sched.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include "nano/isolation.hpp"
 
 namespace nano {
 

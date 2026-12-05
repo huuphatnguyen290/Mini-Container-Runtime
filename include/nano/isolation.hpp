@@ -1,8 +1,8 @@
 #pragma once
 
-#include "nano/common.hpp"
-
 #include <vector>
+
+#include "nano/common.hpp"
 
 namespace nano {
 

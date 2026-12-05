@@ -1,12 +1,13 @@
 #include "nano/common.hpp"
 
+#include <fcntl.h>
+#include <sys/random.h>
+#include <unistd.h>
+
 #include <array>
 #include <cstdlib>
 #include <ctime>
-#include <fcntl.h>
 #include <stdexcept>
-#include <sys/random.h>
-#include <unistd.h>
 
 namespace nano {
 

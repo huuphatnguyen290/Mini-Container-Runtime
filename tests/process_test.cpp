@@ -1,6 +1,7 @@
 #include "nano/process.hpp"
 
 #include <gtest/gtest.h>
+
 #include <csignal>
 #include <stdexcept>
 
@@ -15,9 +16,8 @@ TEST(Process, ReleasesChildAndCollectsExitStatus) {
 }
 
 TEST(Process, ReportsChildStartupError) {
-    auto child = nano::Child::spawn(0, [](nano::Fd&) -> int {
-        throw std::runtime_error("expected failure");
-    });
+    auto child = nano::Child::spawn(
+        0, [](nano::Fd&) -> int { throw std::runtime_error("expected failure"); });
     child.start();
     EXPECT_THROW(child.await_exec(), std::runtime_error);
     EXPECT_EQ(child.wait(), 125);

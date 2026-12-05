@@ -1,10 +1,10 @@
 #pragma once
 
-#include "nano/common.hpp"
-
 #include <cstdint>
-#include <optional>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
+
+#include "nano/common.hpp"
 
 namespace nano {
 
@@ -24,7 +24,7 @@ void to_json(nlohmann::json& value, const Limits& limits);
 void from_json(const nlohmann::json& value, Limits& limits);
 
 class Cgroup {
-  public:
+   public:
     Cgroup(const fs::path& parent, std::string_view id);
     static fs::path configured_parent();
     const fs::path& path() const noexcept { return path_; }
@@ -34,7 +34,7 @@ class Cgroup {
     nlohmann::json stats() const;
     void remove() const;
 
-  private:
+   private:
     fs::path path_;
     void write(const char* file, std::string_view value) const;
 };

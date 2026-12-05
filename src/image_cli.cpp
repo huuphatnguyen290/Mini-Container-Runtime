@@ -1,18 +1,19 @@
 #include "nano/image_cli.hpp"
 
-#include "nano/images.hpp"
-
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+
+#include "nano/images.hpp"
 
 namespace nano {
 
 int image_command(std::span<char*> arguments) {
     const std::string_view command = arguments.front();
     arguments = arguments.subspan(1);
-    if (command == "images" && (arguments.empty() ||
-                               (arguments.size() == 1 && arguments.front() == std::string_view("--json")))) {
+    if (command == "images" &&
+        (arguments.empty() ||
+         (arguments.size() == 1 && arguments.front() == std::string_view("--json")))) {
         const auto store = StateStore::configured();
         auto lock = store.lock();
         const auto images = store.images();

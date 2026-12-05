@@ -1,16 +1,17 @@
 #pragma once
 
-#include "nano/common.hpp"
+#include <sys/types.h>
 
 #include <functional>
-#include <sys/types.h>
+
+#include "nano/common.hpp"
 
 namespace nano {
 
 using ChildMain = std::function<int(Fd& startup_error)>;
 
 class Child {
-  public:
+   public:
     static Child spawn(int namespace_flags, ChildMain main);
     Child(Child&& other) noexcept;
     Child(const Child&) = delete;
@@ -22,7 +23,7 @@ class Child {
     void await_exec();
     int wait();
 
-  private:
+   private:
     Child(pid_t pid, Fd gate, Fd errors);
     pid_t pid_;
     Fd gate_;
