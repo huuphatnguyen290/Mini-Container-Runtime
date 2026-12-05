@@ -73,7 +73,7 @@ NanoRuntime is experimental and intended for trusted workloads inside a dedicate
 
 GitHub Actions builds Debug, Release, and ASan/UBSan variants, checks formatting, and runs Clang static analysis. The privileged suite exercises the runtime in a delegated Ubuntu VM. To reproduce it, configure with `cmake --preset release -DNANO_INTEGRATION_TESTS=ON`, rebuild, and run `ctest --test-dir build/release -L integration -V` from the delegated service.
 
-The hosted release benchmark recorded a 13.57 ms median startup across 100 prepared-image runs, with p95 of 65.49 ms and p99 of 153.34 ms. The kernel OOM-killed the bounded workload in all 50 trials at 512 MiB with zero swap. Across 20 containers per pattern, allocated storage savings ranged from 50.42% for changes to a large existing file to 94.80% for read-only workloads. Large existing-file writes trigger OverlayFS copy-up, which increases upper-layer usage. See the [benchmark reproduction commands](docs/benchmarks.md) and [raw run artifacts](https://github.com/huuphatnguyen290/Mini-Container-Runtime/actions/runs/47481359304).
+The hosted release benchmark recorded a 14.23 ms median startup across 100 prepared-image runs, with p95 of 28.94 ms and p99 of 39.67 ms. The kernel OOM-killed the bounded workload in all 50 trials at 512 MiB with zero swap. Across 20 containers per pattern, allocated storage savings ranged from 50.42% for changes to a large existing file to 94.80% for read-only workloads. Large existing-file writes trigger OverlayFS copy-up, which increases upper-layer usage. See the [benchmark reproduction commands](docs/benchmarks.md) and [raw run artifacts](https://github.com/huuphatnguyen290/Mini-Container-Runtime/actions/runs/47482298191).
 
 ## License
 
